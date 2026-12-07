@@ -4,7 +4,11 @@ import { fileURLToPath } from 'url';
 
 import { removeDirectorySync } from '../services/fs-utils.js';
 import {
-  decomposeLibraryFileName, decomposeUberName, findH5PDependenciesInSemantics, getLibraryFolderNames, readLibraryJson,
+  decomposeLibraryFileName,
+  decomposeUberName,
+  findH5PDependenciesInSemantics,
+  getLibraryFolderNames,
+  readLibraryJson,
 } from '../services/h5p-utils.js';
 import { compareVersions, loadConfig } from '../services/utils.js';
 
