@@ -236,5 +236,10 @@ export const loadConfig = (
     process.exit(1);
   }
 
-  return { ...defaults, ...loadedConfig };
+  const config = { ...defaults, ...loadedConfig };
+
+  // Resolve the PID file against the project root, so CLI runs from any directory use the same file.
+  config.pidFile = path.resolve(projectRoot, config.pidFile);
+
+  return config;
 };

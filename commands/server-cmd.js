@@ -11,6 +11,9 @@ import { loadConfig } from '../services/utils.js';
 /** @constant {number} KILL_TIMEOUT_MS Timeout for killing the process in ms. */
 const KILL_TIMEOUT_MS = 2000;
 
+/** @constant {string} SERVER_PROCESS_SCRIPT Name of the server process script, used to verify a PID belongs to it. */
+const SERVER_PROCESS_SCRIPT = 'server-process.js';
+
 export default class ServerCmd {
 
   /**
@@ -21,20 +24,45 @@ export default class ServerCmd {
   }
 
   /**
+   * Check whether a PID belongs to a running Catharsis server process.
+   * On Linux this reads /proc/<pid>/cmdline; elsewhere it falls back to a plain existence check.
+   * @param {number} pid Process id to check.
+   * @returns {boolean} True if the process exists and (on Linux) is a Catharsis server process.
+   */
+  isServerProcess(pid) {
+    try {
+      process.kill(pid, 0);
+    }
+    catch (error) {
+      return false;
+    }
+
+    const cmdlinePath = `/proc/${pid}/cmdline`;
+    if (!existsSync(cmdlinePath)) {
+      return true;
+    }
+
+    try {
+      return readFileSync(cmdlinePath, 'utf8').includes(SERVER_PROCESS_SCRIPT);
+    }
+    catch (error) {
+      // The process may have exited between the check and the read; treat it as gone.
+      return false;
+    }
+  }
+
+  /**
    * Start the server.
    * @param {boolean} [detached] If true, start the server in detached mode.
    */
   start(detached = true) {
     if (existsSync(this.config.pidFile)) {
       const pid = parseInt(readFileSync(this.config.pidFile, 'utf8'), 10);
-      try {
-        process.kill(pid, 0);
+      if (this.isServerProcess(pid)) {
         console.log(chalk.yellow(`H5P Content Type Hub Server is already running with PID: ${pid}`));
         return;
       }
-      catch (error) {
-        unlinkSync(this.config.pidFile);
-      }
+      unlinkSync(this.config.pidFile);
     }
 
     const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +76,7 @@ export default class ServerCmd {
       env: { ...process.env, NODE_ENV: process.env.NODE_ENV ?? 'production' },
     };
 
-    const child = spawn('node', [serverScript], spawnOptions);
+    const child = spawn(process.execPath, [serverScript], spawnOptions);
 
     const runDetached = detached ?? this.config.detached;
 
@@ -91,15 +119,19 @@ export default class ServerCmd {
    * Stop the server.
    */
   stop() {
-    console.log(chalk.blue('Cleaning up temporary files'));
-    cleanUpTempFiles();
-
     if (!existsSync(this.config.pidFile)) {
       console.log(chalk.blue('H5P Content Type Hub Server is not running.'));
       return;
     }
 
     const pid = parseInt(readFileSync(this.config.pidFile, 'utf8'), 10);
+
+    if (!this.isServerProcess(pid)) {
+      console.log(chalk.yellow(`No Catharsis server process found with PID: ${pid}. Cleaning up.`));
+      unlinkSync(this.config.pidFile);
+      return;
+    }
+
     try {
       // Send SIGTERM signal to the process
       process.kill(pid, 'SIGTERM');
@@ -118,6 +150,9 @@ export default class ServerCmd {
         if (existsSync(this.config.pidFile)) {
           unlinkSync(this.config.pidFile);
         }
+
+        // Clean up temporary files only after the server has stopped, so a running import is not broken.
+        cleanUpTempFiles();
       }, KILL_TIMEOUT_MS);
     }
     catch (error) {
