@@ -11,11 +11,11 @@ import { safeFetchBuffer, safeFetchToFile } from './safe-fetch.js';
 export const fetchContentTypeCache = async (url, settings = {}) => {
   const uuid = crypto.randomUUID();
 
-  const formData = new FormData();
-  formData.append('uuid', uuid);
+  // URL-encoded like H5P core; hub-api.h5p.org answers multipart requests sent by fetch with 404.
+  const body = new URLSearchParams({ uuid });
 
   try {
-    const buffer = await safeFetchBuffer(url, { method: 'POST', body: formData, ...settings });
+    const buffer = await safeFetchBuffer(url, { method: 'POST', body, ...settings });
     const data = JSON.parse(buffer.toString('utf8'));
     if (!Array.isArray(data?.contentTypes)) {
       return { ok: false, error: 'Error fetching content types: Response does not contain a list of content types' };
@@ -38,7 +38,8 @@ export const fetchContentTypeCache = async (url, settings = {}) => {
  */
 export const fetchH5PContentType = async (url, filePath, settings = {}) => {
   try {
-    await safeFetchToFile(url, filePath, { method: 'POST', ...settings });
+    // The hub serves packages via GET only; its CDN rejects POST requests.
+    await safeFetchToFile(url, filePath, { method: 'GET', ...settings });
   }
   catch (error) {
     return `Error downloading content type: ${error.message}`;

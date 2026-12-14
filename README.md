@@ -1,7 +1,7 @@
 # Catharsis
 Catharsis is a Node.js based H5P Content Type Hub Server that you can use to serve [H5P](https://h5p.org) content types, both official ones and your own.
 
-H5P integrations (aka plugins) usually receive new and updated H5P content types from H5P Group's H5P Content Type Hub Server (api.h5p.org/v1/sites and api.h5p.org/v1/content-types). While such a central service has its perks, it is not ideal in all cases, e.g. you wanting to share your content types on that server (H5P Group is a quite huge bottle neck with reviews often taking a year or more), or you wanting to share a limited/expanded set of content types within your organization.
+H5P integrations (aka plugins) usually receive new and updated H5P content types from H5P Group's H5P Content Type Hub Server (hub-api.h5p.org/v1/sites and hub-api.h5p.org/v1/content-types). While such a central service has its perks, it is not ideal in all cases, e.g. you wanting to share your content types on that server (H5P Group is a quite huge bottle neck with reviews often taking a year or more), or you wanting to share a limited/expanded set of content types within your organization.
 
 Catharsis offers an alternative.
 
@@ -115,7 +115,7 @@ An example that forces Catharsis to listen on the IP address `0.0.0.0`, to use t
   "domain": "catharsis.your-domain.com",
   "mirrors": [
     {
-      "url": "https://api.h5p.org/v1/content-types",
+      "url": "https://hub-api.h5p.org/v1/content-types",
       "cron": "0 0,6,12,18 * * *",
       "referToOrigin": true
     }
@@ -197,7 +197,7 @@ To get a minimal setup to play with, stop your server (by pressing `Ctrl-C` if y
 
 use the following [commands](#commands):
 ```
-node ./catharsis.js mirror https://api.h5p.org/v1/content-types
+node ./catharsis.js mirror https://hub-api.h5p.org/v1/content-types
 node ./catharsis.js update
 node ./catharsis.js server start attached
 ```
@@ -255,7 +255,7 @@ You can install the additional plugin [Sustainum H5P Conent Type Hub Manager](ht
 Alternatively: The [H5P plugin for WordPress](https://wordpress.org/plugins/h5p/) used the hardcoded endpoint value from H5P core. You will need to replace it with your endpoint, but beware: Whenever the plugin gets updated, your changes will be overwritten, and the plugin will use the original endpoint.
 
 1. Find the file h5p.classes.php of your WordPress instance.
-2. Within the file find `api.h5p.org/v1/content-types` and replace it with your own. Note that you cannot specify the protocol here. The plugin will always try to use `https`, so you your server should support TLS.
+2. Within the file find `hub-api.h5p.org/v1/content-types/` and replace it with your own. Note that you cannot specify the protocol here. The plugin will always try to use `https`, so you your server should support TLS.
 3. Go to the admin dashboard of WordPress.
 4. In the menu, find the `H5P Content` option and choose the submenu `Libraries`. The library settings page of H5P will open.
 5. In the Content Type Cache section, click on the "Update" button.
@@ -312,7 +312,7 @@ The `mirror` command requires the endpoint URL of another H5P Content Type Hub S
 
 Example to mirror all the files from H5P Group's H5P Content Type Hub:
 ```
-node ./catharsis.js mirror https://api.h5p.org/v1/content-types
+node ./catharsis.js mirror https://hub-api.h5p.org/v1/content-types
 ```
 
 #### with option `refer`
@@ -431,10 +431,10 @@ node ./catharsis check
 
 ### How the process currently looks like
 H5P Group provides two endpoints for handling content types, but only one is really relevant (at least for now).
-- api.h5p.org/v1/content-types
-  - for retrieving the list of served content types including metadata such as machineName, version information or links to screenshots and
-  - for retrieving an H5P content (type) package that contains the libraries needed to run.
-- api.h5p.org/v1/sites for retrieving a UUID that is supposed to identify your server and needs to be passed when using the other endpoint. But: Any UUID can be used. It seems that H5P Group does not limit access to a "valid" id.
+- hub-api.h5p.org/v1/content-types
+  - for retrieving the list of served content types including metadata such as machineName, version information or links to screenshots (`POST`) and
+  - for retrieving an H5P content (type) package that contains the libraries needed to run (`GET`).
+- hub-api.h5p.org/v1/sites for retrieving a UUID that is supposed to identify your server and needs to be passed when using the other endpoint. But: Any UUID can be used. It seems that H5P Group does not limit access to a "valid" id.
 
 H5P integrations use these endpoints to update their "content type cache" - the list of available content types - and to update the content types locally. The latter sometimes is done manually via the [H5P Hub client](https://github.com/h5p/h5p-hub-client), sometimes automatically by scheduled tasks.
 
@@ -475,7 +475,7 @@ An entry will look like this (the order of properties may vary):
     "categories": [
       "Other"
     ],
-    "origin": "https://api.h5p.org/v1/content-types",
+    "origin": "https://hub-api.h5p.org/v1/content-types",
     "referToOrigin": false,
     "version": {
       "major": 1,

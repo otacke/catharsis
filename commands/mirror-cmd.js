@@ -16,6 +16,48 @@ import { compareVersions, getMirrorSettings, loadConfig, normalizeText, safeText
 import { decomposeUberName, isValidMachineName } from '../services/h5p-utils.js';
 
 /**
+ * Normalize a URL from a mirror: null becomes "" and characters like spaces get encoded. Invalid URLs stay as they are.
+ * @param {string|null} value URL to normalize.
+ * @returns {string|null} Normalized URL; validation decides afterwards whether it is acceptable.
+ */
+const normalizeUrl = (value) => {
+  if (value === null) {
+    return '';
+  }
+
+  if (typeof value !== 'string' || value === '') {
+    return value;
+  }
+
+  try {
+    return new URL(value).href;
+  }
+  catch {
+    return value;
+  }
+};
+
+/**
+ * Normalize URL fields of a mirror item in place before validation (hub-api.h5p.org sends spaces and null).
+ * @param {object} item Content type item.
+ */
+const normalizeUrls = (item) => {
+  ['icon', 'example', 'tutorial'].forEach((key) => {
+    if (Object.hasOwn(item, key)) {
+      item[key] = normalizeUrl(item[key]);
+    }
+  });
+
+  if (Array.isArray(item.screenshots)) {
+    item.screenshots.forEach((screenshot) => {
+      if (screenshot !== null && typeof screenshot === 'object') {
+        screenshot.url = normalizeUrl(screenshot.url);
+      }
+    });
+  }
+};
+
+/**
  * Normalize the free-text fields of a content type item from a mirror in place, see normalizeText.
  * @param {object} item Content type item (already validated).
  */
@@ -150,6 +192,8 @@ export default class MirrorCmd {
         // Local-only fields; only the admin (config/CLI) decides about them, never the mirror.
         delete item.origin;
         delete item.referToOrigin;
+
+        normalizeUrls(item);
 
         // Coerces numeric strings, removes unknown properties and fills defaults in place.
         const result = validate('hub-content-types-schema', { contentTypes: [item] }, { mode: 'sanitize' });
