@@ -51,9 +51,7 @@ const REDIRECT_STATUS_CODES = [
 ];
 
 /* eslint-disable no-magic-numbers */
-/**
- * @constant {Array<[string, number, string]>} BLOCKED_SUBNETS Non-public IP ranges as [address, prefix, family].
- */
+/** @constant {Array<[string, number, string]>} BLOCKED_SUBNETS Non-public IP ranges: [address, prefix, family]. */
 const BLOCKED_SUBNETS = [
   // IPv4: this network, private, CGNAT, loopback, link-local, private, private, multicast, reserved.
   ['0.0.0.0', 8, 'ipv4'],
@@ -110,10 +108,7 @@ const isBlockedAddress = (address, family) => {
 };
 
 /**
- * Create a DNS lookup function that rejects non-public addresses.
- * Used as the undici Agent's connect.lookup, so the check runs on the IP actually connected to
- * (this closes DNS rebinding). Node does not call the lookup for IP-literal hosts, so fetchWithChecks checks those
- * separately; the literal handling here is only a fallback.
+ * Create a DNS lookup rejecting non-public addresses; checks the IP actually connected to (no DNS rebinding).
  * @param {object} [options] Options.
  * @param {boolean} [options.allowPrivateNetworks] If true, do not block private ranges (intranet mirrors).
  * @returns {function(string, object, function): void} A lookup function compatible with net.connect / undici.
@@ -192,8 +187,7 @@ const readBody = async (body, maxBytes) => {
 };
 
 /**
- * Write a response body to a file, aborting when the byte limit is exceeded.
- * A partially written file is left behind on error; the caller is responsible for cleaning it up.
+ * Write a response body to a file, aborting when the byte limit is exceeded. Caller cleans up on error.
  * @param {ReadableStream} body The response body stream.
  * @param {string} filePath Path of the file to write.
  * @param {number} maxBytes Maximum number of bytes to write.
@@ -267,8 +261,7 @@ const fetchWithChecks = async (url, options, agent, signal) => {
 };
 
 /**
- * Fetch a URL with all checks and hand the successful response to a consumer.
- * The consumer runs inside the overall timeout; the agent is closed afterwards.
+ * Fetch a URL with all checks and pass the response body to a consumer within the overall timeout.
  * @param {string} url URL to fetch.
  * @param {object} options Options, see safeFetchBuffer.
  * @param {function(ReadableStream, number): Promise<Uint8Array|void>} consume Consumer for the body and the byte limit.

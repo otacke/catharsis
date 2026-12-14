@@ -59,8 +59,7 @@ export const writeFileAtomic = (filePath, data, mode) => {
 };
 
 /**
- * Assert that a target path lies inside a base directory (after resolving "..", "." and relative parts).
- * Does not follow symlinks; callers that need that must check with lstat themselves.
+ * Assert that a resolved target path lies inside a base directory. Does not follow symlinks.
  * @param {string} basePath Base directory.
  * @param {string} targetPath Path to check, absolute or relative to the current working directory.
  * @param {object} [options] Options.
