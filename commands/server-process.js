@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -33,6 +33,9 @@ const HTTP_ERROR_BAD_REQUEST = 400;
 
 /** @constant {number} HTTP_ERROR_NOT_FOUND Error code for file not found. */
 const HTTP_ERROR_NOT_FOUND = 404;
+
+/** @constant {number} HTTP_ERROR_INTERNAL_SERVER_ERROR Error code for internal server error. */
+const HTTP_ERROR_INTERNAL_SERVER_ERROR = 500;
 
 /** @constant {number} SHUTDOWN_TIMEOUT_MS Timeout for forced shutdown. */
 const SHUTDOWN_TIMEOUT_MS = 10000;
@@ -69,6 +72,7 @@ class H5PServer {
     this.pendingMirrorURLs = new Set();
     this.mirror = new MirrorCmd();
     this.update = new UpdateCmd();
+    this.hubRegistryCache = null;
 
     this.server = null;
   }
@@ -162,14 +166,6 @@ class H5PServer {
     this.setupStaticRoutes();
 
     this.app.use(express.urlencoded({ extended: true }));
-
-    // Extra error handler, since multer crashes when receiving malformed requests
-    this.app.use((err, req, res, next) => {
-      if (err instanceof multer.MulterError) {
-        return res.status(HTTP_ERROR_BAD_REQUEST).json({});
-      }
-      next(err);
-    });
   }
 
   /**
@@ -245,6 +241,29 @@ class H5PServer {
   }
 
   /**
+   * Set up the 404 fallback and the final error handler. Must be registered after all routes.
+   */
+  setupErrorHandlers() {
+    this.app.use((req, res) => {
+      res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'Not found' });
+    });
+
+    this.app.use((err, req, res, next) => {
+      if (err instanceof multer.MulterError) {
+        return res.status(HTTP_ERROR_BAD_REQUEST).json({});
+      }
+
+      console.error(chalk.red('Unhandled error:'), err);
+
+      if (res.headersSent) {
+        return next(err);
+      }
+
+      res.status(HTTP_ERROR_INTERNAL_SERVER_ERROR).json({ error: 'Internal server error' });
+    });
+  }
+
+  /**
    * Handle GET /sites.
    * @param {Request} req Request object.
    * @param {Response} res Response object.
@@ -263,19 +282,45 @@ class H5PServer {
   }
 
   /**
+   * Get the hub registry data, cached in memory and reloaded when the file changes.
+   * @returns {object} The hub registry data.
+   */
+  getHubRegistry() {
+    const filePath = path.join(this.dirname, '..', 'assets', 'hub-registry.json');
+    const { mtimeMs } = statSync(filePath);
+
+    if (!this.hubRegistryCache || this.hubRegistryCache.mtimeMs !== mtimeMs) {
+      this.hubRegistryCache = {
+        data: JSON.parse(readFileSync(filePath, 'utf8')),
+        mtimeMs,
+      };
+    }
+
+    return this.hubRegistryCache.data;
+  }
+
+  /**
    * Handle POST /content-types.
    * @param {Request} req Request object.
    * @param {Response} res Response object.
    * @returns {object|undefined} JSON response.
    */
   handleGetHubRegistry(req, res) {
-    if (!req.body?.uuid || !isValidUUID(req.body.uuid)) {
-      return res.status(HTTP_ERROR_BAD_REQUEST).json({ error: 'Missing or invalid UUID' });
+    const uuid = req.body?.uuid;
+
+    if (uuid === undefined) {
+      return res.status(HTTP_ERROR_BAD_REQUEST).json({
+        error: 'Missing "uuid" field. Send it form-encoded or as a query parameter.',
+      });
     }
 
-    const filePath = path.join(this.dirname, '..', 'assets', 'hub-registry.json');
-    const hubRegistryData = JSON.parse(readFileSync(filePath, 'utf8'));
-    res.json(hubRegistryData);
+    if (!isValidUUID(uuid)) {
+      return res.status(HTTP_ERROR_BAD_REQUEST).json({
+        error: 'Invalid UUID. Expected 8-4-4-4-12 hexadecimal digits, e.g. 550e8400-e29b-41d4-a716-446655440000.',
+      });
+    }
+
+    res.json(this.getHubRegistry());
   }
 
   /**
@@ -363,6 +408,7 @@ class H5PServer {
 
     this.setupMiddleware();
     this.setupRoutes();
+    this.setupErrorHandlers();
     this.setupSignalHandlers();
 
     this.server = this.app.listen(

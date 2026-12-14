@@ -44,6 +44,8 @@ export default class ServerCmd {
       cwd: path.join(dirname, '..'),
       stdio: this.config.detached ? 'ignore' : 'inherit',
       detached: this.config.detached,
+      // Default to production so Express never sends stack traces to clients.
+      env: { ...process.env, NODE_ENV: process.env.NODE_ENV ?? 'production' },
     };
 
     const child = spawn('node', [serverScript], spawnOptions);
