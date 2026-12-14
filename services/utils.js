@@ -135,17 +135,18 @@ const CONFIG_SCHEMA_PATH = path.resolve(
 const validateMirrors = (mirrors) => {
   const errors = [];
 
+  // No TLD required, so intranet mirrors like https://hub/ or https://localhost:8443/ remain possible.
+  const urlOptions = { require_protocol: true, require_valid_protocol: true, require_tld: false };
+
   mirrors.forEach((mirror, index) => {
     if (!cron.validate(mirror.cron)) {
       errors.push(`mirrors[${index}].cron: "${mirror.cron}" is not a valid cron expression`);
     }
 
-    const isHttps = validator.isURL(mirror.url, {
-      protocols: ['https'],
-      require_protocol: true,
-      require_valid_protocol: true,
-    });
-    if (!isHttps && !mirror.allowInsecure) {
+    if (!validator.isURL(mirror.url, { ...urlOptions, protocols: ['http', 'https'] })) {
+      errors.push(`mirrors[${index}].url: "${mirror.url}" is not a valid http(s) URL`);
+    }
+    else if (!mirror.allowInsecure && !validator.isURL(mirror.url, { ...urlOptions, protocols: ['https'] })) {
       errors.push(`mirrors[${index}].url: "${mirror.url}" must use https (set "allowInsecure": true to allow http)`);
     }
   });
@@ -180,31 +181,29 @@ export const loadConfig = (
 
   const configPath = path.join(projectRoot, configFileName);
 
-  let config = { ...defaults };
+  // Without a config file, still run the schema on an empty object, so schema defaults (e.g. trustProxy) apply.
+  let loadedConfig = {};
 
-  if (!existsSync(configPath)) {
-    return config;
-  }
+  if (existsSync(configPath)) {
+    // Fail fast on invalid configuration: print every error and exit non-zero, so broken config is never used.
+    try {
+      loadedConfig = JSON.parse(readFileSync(configPath, 'utf8'));
+    }
+    catch (error) {
+      console.error(chalk.red(`Error: Configuration file "${configFileName}" is not valid JSON: ${error.message}`));
+      process.exit(1);
+    }
 
-  // Fail fast on invalid configuration: print every error and exit non-zero, so broken config is never used silently.
-  let loadedConfig;
-  try {
-    loadedConfig = JSON.parse(readFileSync(configPath, 'utf8'));
-  }
-  catch (error) {
-    console.error(chalk.red(`Error: Configuration file "${configFileName}" is not valid JSON: ${error.message}`));
-    process.exit(1);
-  }
+    if (typeof loadedConfig !== 'object' || loadedConfig === null || Array.isArray(loadedConfig)) {
+      console.error(chalk.red(`Error: Configuration file "${configFileName}" must contain a JSON object`));
+      process.exit(1);
+    }
 
-  if (typeof loadedConfig !== 'object' || loadedConfig === null || Array.isArray(loadedConfig)) {
-    console.error(chalk.red(`Error: Configuration file "${configFileName}" must contain a JSON object`));
-    process.exit(1);
-  }
-
-  // JSON.parse creates "__proto__" as own property; reject explicitly so it can never reach config object.
-  if (Object.prototype.hasOwnProperty.call(loadedConfig, '__proto__')) {
-    console.error(chalk.red(`Error: Configuration file "${configFileName}" must not contain a "__proto__" key`));
-    process.exit(1);
+    // JSON.parse creates "__proto__" as own property; reject explicitly so it can never reach config object.
+    if (Object.hasOwn(loadedConfig, '__proto__')) {
+      console.error(chalk.red(`Error: Configuration file "${configFileName}" must not contain a "__proto__" key`));
+      process.exit(1);
+    }
   }
 
   const schema = JSON.parse(readFileSync(CONFIG_SCHEMA_PATH, 'utf8'));
@@ -213,7 +212,8 @@ export const loadConfig = (
 
   if (!validate(loadedConfig)) {
     const messages = validate.errors.map((error) => {
-      return `${error.instancePath || '/'} ${error.message}`;
+      const detail = error.keyword === 'additionalProperties' ? `: "${error.params.additionalProperty}"` : '';
+      return `${error.instancePath || '/'} ${error.message}${detail}`;
     });
     console.error(chalk.red(`Error: Configuration file "${configFileName}" is invalid:`));
     messages.forEach((message) => {
@@ -227,6 +227,7 @@ export const loadConfig = (
   Object.keys(loadedConfig).forEach((key) => {
     if (!knownKeys.includes(key)) {
       console.warn(chalk.yellow(`Warning: Unknown configuration key "${key}" in "${configFileName}" is ignored`));
+      delete loadedConfig[key];
     }
   });
 
@@ -239,7 +240,5 @@ export const loadConfig = (
     process.exit(1);
   }
 
-  config = { ...config, ...loadedConfig };
-
-  return config;
+  return { ...defaults, ...loadedConfig };
 };

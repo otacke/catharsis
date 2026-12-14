@@ -96,7 +96,8 @@
         "zipMaxFileBytes": { "type": "integer", "minimum": 1, "default": 52428800 },
         "zipMaxRatio": { "type": "integer", "minimum": 1, "default": 100 }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "default": {}
     }
   },
   "definitions": {
