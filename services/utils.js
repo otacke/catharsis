@@ -3,6 +3,11 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import Ajv from 'ajv';
+import chalk from 'chalk';
+import cron from 'node-cron';
+import validator from 'validator';
+
 /** @constant {string} DEFAULT_PROTOCOL Default protocol for the server. */
 const DEFAULT_PROTOCOL = 'https';
 
@@ -114,8 +119,42 @@ export const getLocalIPAddress = () => {
   return 'localhost'; // Fallback to localhost if no external IP is found
 };
 
+/** @constant {string} CONFIG_SCHEMA_PATH Path to the configuration JSON schema. */
+const CONFIG_SCHEMA_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'schemas',
+  'config-schema.json',
+);
+
 /**
- * Load configuration from file or return defaults
+ * Validate mirror entries that JSON schema cannot express: cron expressions and http/https policy for mirror URLs.
+ * @param {object[]} mirrors List of mirror configuration entries.
+ * @returns {string[]} List of error messages, empty if all mirrors are valid.
+ */
+const validateMirrors = (mirrors) => {
+  const errors = [];
+
+  mirrors.forEach((mirror, index) => {
+    if (!cron.validate(mirror.cron)) {
+      errors.push(`mirrors[${index}].cron: "${mirror.cron}" is not a valid cron expression`);
+    }
+
+    const isHttps = validator.isURL(mirror.url, {
+      protocols: ['https'],
+      require_protocol: true,
+      require_valid_protocol: true,
+    });
+    if (!isHttps && !mirror.allowInsecure) {
+      errors.push(`mirrors[${index}].url: "${mirror.url}" must use https (set "allowInsecure": true to allow http)`);
+    }
+  });
+
+  return errors;
+};
+
+/**
+ * Load and validate configuration from file, or return defaults.
  * @param {object} defaults Default configuration values
  * @param {number} defaults.port Default port to use
  * @param {string} defaults.pidFile Default PID file path
@@ -143,76 +182,64 @@ export const loadConfig = (
 
   let config = { ...defaults };
 
+  if (!existsSync(configPath)) {
+    return config;
+  }
+
+  // Fail fast on invalid configuration: print every error and exit non-zero, so broken config is never used silently.
+  let loadedConfig;
   try {
-    if (existsSync(configPath)) {
-      const loadedConfig = JSON.parse(readFileSync(configPath, 'utf8'));
-
-      if (loadedConfig.protocol && typeof loadedConfig.protocol === 'string') {
-        config.protocol = loadedConfig.protocol;
-      }
-
-      if (loadedConfig.hostname && typeof loadedConfig.hostname === 'string') {
-        config.hostname = loadedConfig.hostname;
-      }
-
-      if (loadedConfig.domain && typeof loadedConfig.domain === 'string') {
-        config.domain = loadedConfig.domain;
-      }
-
-      if (loadedConfig.listen && typeof loadedConfig.listen === 'string') {
-        config.listen = loadedConfig.listen;
-      }
-
-      if (loadedConfig.port && Number.isInteger(loadedConfig.port)) {
-        config.port = loadedConfig.port;
-      }
-
-      if (loadedConfig.pidFile && typeof loadedConfig.pidFile === 'string') {
-        config.pidFile = loadedConfig.pidFile;
-      }
-
-      if (loadedConfig.updateLockFile && typeof loadedConfig.updateLockFile === 'string') {
-        config.updateLockFile = loadedConfig.updateLockFile;
-      }
-
-      if (typeof loadedConfig.detached === 'boolean') {
-        config.detached = loadedConfig.detached;
-      }
-
-      if (Array.isArray(loadedConfig.mirrors)) {
-        const mirrorItemsAreOK = loadedConfig.mirrors.every((item) => {
-          return (
-            typeof item === 'object' &&
-            item.hasOwnProperty('url') &&
-            typeof item.url === 'string' &&
-            item.hasOwnProperty('cron') &&
-            typeof item.timeout === 'string'
-          );
-        });
-
-        if (mirrorItemsAreOK) {
-          config.mirrors = loadedConfig.mirrors;
-        }
-      }
-
-      if (typeof loadedConfig.rateLimitWindowMS === 'number') {
-        config.rateLimitWindowMS = loadedConfig.rateLimitWindowMS;
-      }
-
-      if (typeof loadedConfig.rateLimitMaxRequests === 'number') {
-        config.rateLimitMaxRequests = loadedConfig.rateLimitMaxRequests;
-      }
-
-      Object.entries(loadedConfig).forEach(([key, value]) => {
-        if (key !== 'port' && key !== 'pidFile' && value !== undefined) {
-          config[key] = value;
-        }
-      });
-    }
+    loadedConfig = JSON.parse(readFileSync(configPath, 'utf8'));
   }
   catch (error) {
-    console.error(`Error loading configuration file: ${error.message}`);
+    console.error(chalk.red(`Error: Configuration file "${configFileName}" is not valid JSON: ${error.message}`));
+    process.exit(1);
   }
+
+  if (typeof loadedConfig !== 'object' || loadedConfig === null || Array.isArray(loadedConfig)) {
+    console.error(chalk.red(`Error: Configuration file "${configFileName}" must contain a JSON object`));
+    process.exit(1);
+  }
+
+  // JSON.parse creates "__proto__" as own property; reject explicitly so it can never reach config object.
+  if (Object.prototype.hasOwnProperty.call(loadedConfig, '__proto__')) {
+    console.error(chalk.red(`Error: Configuration file "${configFileName}" must not contain a "__proto__" key`));
+    process.exit(1);
+  }
+
+  const schema = JSON.parse(readFileSync(CONFIG_SCHEMA_PATH, 'utf8'));
+  const ajv = new Ajv({ allErrors: true, useDefaults: true });
+  const validate = ajv.compile(schema);
+
+  if (!validate(loadedConfig)) {
+    const messages = validate.errors.map((error) => {
+      return `${error.instancePath || '/'} ${error.message}`;
+    });
+    console.error(chalk.red(`Error: Configuration file "${configFileName}" is invalid:`));
+    messages.forEach((message) => {
+      console.error(chalk.red(`- ${message}`));
+    });
+    process.exit(1);
+  }
+
+  // Unknown top-level keys are reported as warnings instead of failing the run.
+  const knownKeys = Object.keys(schema.properties);
+  Object.keys(loadedConfig).forEach((key) => {
+    if (!knownKeys.includes(key)) {
+      console.warn(chalk.yellow(`Warning: Unknown configuration key "${key}" in "${configFileName}" is ignored`));
+    }
+  });
+
+  const mirrorErrors = validateMirrors(loadedConfig.mirrors ?? []);
+  if (mirrorErrors.length > 0) {
+    console.error(chalk.red(`Error: Configuration file "${configFileName}" contains invalid mirrors:`));
+    mirrorErrors.forEach((message) => {
+      console.error(chalk.red(`- ${message}`));
+    });
+    process.exit(1);
+  }
+
+  config = { ...config, ...loadedConfig };
 
   return config;
 };

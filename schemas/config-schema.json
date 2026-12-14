@@ -1,0 +1,158 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Catharsis configuration",
+  "description": "Schema for the .catharsis-config.json file.",
+  "type": "object",
+  "properties": {
+    "protocol": {
+      "type": "string",
+      "enum": ["http", "https"],
+      "description": "Protocol to use for generated absolute URLs.",
+      "default": "https"
+    },
+    "hostname": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Hostname or static IP address used for generated absolute URLs.",
+      "default": "localhost"
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Domain that hosts Catharsis. Required to build correct absolute URLs."
+    },
+    "listen": {
+      "type": "string",
+      "minLength": 1,
+      "description": "IP address that Catharsis listens on. May differ from the server IP."
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "description": "Port address Catharsis listens on.",
+      "default": 8080
+    },
+    "pidFile": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the file that stores the process id when running.",
+      "default": ".server.pid"
+    },
+    "updateLockFile": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the file that indicates an update is in progress.",
+      "default": ".update.lock"
+    },
+    "detached": {
+      "type": "boolean",
+      "description": "Default server running mode.",
+      "default": false
+    },
+    "trustProxy": {
+      "description": "Express 'trust proxy' setting. Use \"loopback\" behind a local reverse proxy (the documented setups), false when exposed directly, or a number/string per express docs.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "string", "minLength": 1 },
+        { "type": "integer", "minimum": 0 }
+      ],
+      "default": "loopback"
+    },
+    "mirrors": {
+      "type": "array",
+      "description": "List of endpoints to mirror hub cache from.",
+      "items": { "$ref": "#/definitions/mirror" }
+    },
+    "rateLimitWindowMS": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Time in ms for the rate limit window per IP.",
+      "default": 3600000
+    },
+    "rateLimitMaxRequests": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Maximum number of allowed requests per window and per IP.",
+      "default": 250
+    },
+    "downloadRateLimitMaxRequests": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Maximum number of allowed package download requests per window and per IP. Optional stricter limiter for the download route."
+    },
+    "limits": {
+      "type": "object",
+      "description": "Limits for mirrored data (network, archives).",
+      "properties": {
+        "registryMaxBytes": { "type": "integer", "minimum": 1, "default": 5242880 },
+        "packageMaxBytes": { "type": "integer", "minimum": 1, "default": 209715200 },
+        "assetMaxBytes": { "type": "integer", "minimum": 1, "default": 10485760 },
+        "registryTimeoutMS": { "type": "integer", "minimum": 1, "default": 30000 },
+        "packageTimeoutMS": { "type": "integer", "minimum": 1, "default": 300000 },
+        "assetTimeoutMS": { "type": "integer", "minimum": 1, "default": 60000 },
+        "zipMaxEntries": { "type": "integer", "minimum": 1, "default": 10000 },
+        "zipMaxTotalBytes": { "type": "integer", "minimum": 1, "default": 524288000 },
+        "zipMaxFileBytes": { "type": "integer", "minimum": 1, "default": 52428800 },
+        "zipMaxRatio": { "type": "integer", "minimum": 1, "default": 100 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "definitions": {
+    "mirror": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "URL of the hub endpoint to mirror. Must be https unless allowInsecure is true."
+        },
+        "cron": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Schedule for mirroring in crontab syntax. Validated with node-cron after schema validation."
+        },
+        "referToOrigin": {
+          "type": "boolean",
+          "description": "If true, redirect requests for content types to the original server instead of serving local copies.",
+          "default": false
+        },
+        "allowInsecure": {
+          "type": "boolean",
+          "description": "If true, allow http (instead of https) for this mirror's URL. Loudly discouraged.",
+          "default": false
+        },
+        "allowPrivateNetworks": {
+          "type": "boolean",
+          "description": "If true, allow this mirror to resolve to private/internal IP addresses (intranet mirrors).",
+          "default": false
+        },
+        "assetHosts": {
+          "type": "array",
+          "description": "Additional hostnames that may serve screenshot/asset files for this mirror.",
+          "items": { "type": "string", "minLength": 1 },
+          "default": []
+        },
+        "allow": {
+          "type": "array",
+          "description": "Allow list of machine names (exact or trailing * wildcard) that may be installed from this mirror. No list means allow all.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "deny": {
+          "type": "array",
+          "description": "Deny list of machine names (exact or trailing * wildcard) that must not be installed from this mirror. Deny wins.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "adoptUnknown": {
+          "type": "boolean",
+          "description": "If true, the first update from this mirror claims libraries whose origin is unknown.",
+          "default": false
+        }
+      },
+      "required": ["url", "cron"],
+      "additionalProperties": false
+    }
+  }
+}
