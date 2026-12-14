@@ -25,6 +25,26 @@ const HTTP_ERROR_NOT_FOUND = 404;
 /** @constant {number} SHUTDOWN_TIMEOUT_MS Timeout for forced shutdown. */
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
+/**
+ * @constant {RegExp} REGEXP_LIBRARY_FOLDER Library folder name `<machineName>-<major>.<minor>`.
+ * Machine name: alphanumeric/underscore segments separated by single `.` or `-`, so no `.`, `..` or dotfiles.
+ */
+const REGEXP_LIBRARY_FOLDER = /^(?=.{1,255}-\d+\.\d+$)[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*-\d+\.\d+$/;
+
+/** @constant {RegExp} REGEXP_ASSET_FILE Allowed file names below /files (image extension allowlist). */
+const REGEXP_ASSET_FILE = /^\/[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?\.(?:png|jpe?g|gif|webp)$/i;
+
+/** @constant {object} STATIC_OPTIONS Options for serving static files. */
+const STATIC_OPTIONS = { dotfiles: 'deny', index: false, redirect: false, fallthrough: false };
+
+/** @constant {object} SECURITY_HEADERS Headers sent with every response. */
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': 'default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; sandbox',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+  'Referrer-Policy': 'no-referrer',
+};
+
 class H5PServer {
 
   /**
@@ -81,8 +101,15 @@ class H5PServer {
    * Set up routes and middleware
    */
   setupMiddleware() {
+    this.app.disable('x-powered-by');
+
     // Apply trust proxy setting so req.ip reflects the real client IP behind a reverse proxy.
     this.app.set('trust proxy', this.config.trustProxy);
+
+    this.app.use((req, res, next) => {
+      res.set(SECURITY_HEADERS);
+      next();
+    });
 
     const rateLimiter = rateLimit({
       windowMs: this.config.rateLimitWindowMS,
@@ -93,8 +120,7 @@ class H5PServer {
     });
     this.app.use(rateLimiter);
 
-    this.app.use('/libraries', express.static('assets/libraries'));
-    this.app.use('/files', express.static('assets/files'));
+    this.setupStaticRoutes();
 
     this.app.use(express.urlencoded({ extended: true }));
 
@@ -105,6 +131,50 @@ class H5PServer {
       }
       next(err);
     });
+  }
+
+  /**
+   * Set up routes for static files. Only serve what hub clients need: library icons and screenshot images.
+   */
+  setupStaticRoutes() {
+    const librariesPath = path.join(this.dirname, '..', 'assets', 'libraries');
+    const filesPath = path.join(this.dirname, '..', 'assets', 'files');
+
+    this.app.get('/libraries/:folder/icon.svg', (req, res) => {
+      const { folder } = req.params;
+      if (!REGEXP_LIBRARY_FOLDER.test(folder)) {
+        return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+      }
+
+      res.sendFile('icon.svg', { root: path.join(librariesPath, folder), dotfiles: 'deny' }, (error) => {
+        if (error && !res.headersSent) {
+          res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+        }
+      });
+    });
+
+    this.app.use('/libraries', (req, res) => {
+      res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+    });
+
+    this.app.use(
+      '/files',
+      (req, res, next) => {
+        if (!REGEXP_ASSET_FILE.test(req.path)) {
+          return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+        }
+        next();
+      },
+      express.static(filesPath, STATIC_OPTIONS),
+      // Static file errors (missing file, unsupported method, ...) must not reach the default handler with stack.
+      (err, req, res, next) => {
+        if (res.headersSent) {
+          return next(err);
+        }
+        const status = err.status ?? err.statusCode ?? HTTP_ERROR_NOT_FOUND;
+        res.status(status).json({ error: status === HTTP_ERROR_NOT_FOUND ? 'File not found' : 'Invalid request' });
+      },
+    );
   }
 
   /**
