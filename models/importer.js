@@ -139,10 +139,11 @@ const setPermissions = (itemPath) => {
 const updateLibraries = (tempFolderPath, librariesPath, newIdentityMapping, localIdentityMapping) => {
   newIdentityMapping.forEach((newIdentity) => {
     const newVersion = newIdentity.version;
-    const newVersionMinor = `${newVersion.split('.')[0]}.${newVersion.split('.')[1]}`;
+    const [newMajor, newMinor] = newVersion.split('.');
 
     const localIdentity = localIdentityMapping.find((item) => {
-      return item.machineName === newIdentity.machineName && item.version.startsWith(newVersionMinor);
+      const [localMajor, localMinor] = item.version.split('.');
+      return item.machineName === newIdentity.machineName && localMajor === newMajor && localMinor === newMinor;
     });
 
     if (localIdentity) {

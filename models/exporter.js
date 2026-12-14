@@ -6,7 +6,12 @@ import chalk from 'chalk';
 import AdmZip from 'adm-zip';
 
 import { clearDirectorySync } from '../services/fs-utils.js';
-import { decomposeUberName, findH5PDependenciesInSemantics } from '../services/h5p-utils.js';
+import {
+  decomposeUberName,
+  findH5PDependenciesInSemantics,
+  isValidLibraryFileName,
+  matchesLibrary,
+} from '../services/h5p-utils.js';
 import { createUUID } from '../services/utils.js';
 import Libraries from './libraries.js';
 
@@ -225,7 +230,7 @@ export default class Exporter {
 
     const files = readdirSync(this.exportsPath);
     const relevantFiles = files.filter((fileName) => {
-      return fileName.startsWith(`${machineName}-${majorVersion}.${minorVersion}`);
+      return isValidLibraryFileName(fileName) && matchesLibrary(fileName, machineName, majorVersion, minorVersion);
     });
 
     relevantFiles.forEach((fileName) => {

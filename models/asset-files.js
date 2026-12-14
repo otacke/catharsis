@@ -103,7 +103,11 @@ export default class AssetFiles {
     const { machineName } = decomposeUberName(uberName);
 
     const files = readdirSync(this.basepath);
-    const relevantFiles = files.filter((fileName) => fileName.startsWith(`${machineName}-`));
+    // Screenshots are stored as `<machineName>-screenshot-<index>[.<extension>]`, see MirrorCmd.
+    const relevantFiles = files.filter((fileName) => {
+      const match = fileName.match(/^(.+)-screenshot-\d+(?:\.[A-Za-z0-9]+)?$/);
+      return match?.[1] === machineName;
+    });
     relevantFiles.forEach((fileName) => {
       unlinkSync(path.join(this.basepath, fileName));
     });

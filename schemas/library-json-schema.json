@@ -9,7 +9,8 @@
     "machineName": {
       "type": "string",
       "description": "The machine name of the library. This is the unique name that will be used to identify the library in the H5P system.",
-      "pattern": "^[\\w0-9\\-\\.]{1,255}$"
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9_]+(?:[.\\-][A-Za-z0-9_]+)*$"
     },
     "majorVersion": {
       "type": "integer",
@@ -73,7 +74,8 @@
         "properties": {
           "machineName": {
             "type": "string",
-            "pattern": "^[\\w0-9\\-\\.]{1,255}$"
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9_]+(?:[.\\-][A-Za-z0-9_]+)*$"
           },
           "majorVersion": {
             "type": "integer",
@@ -101,7 +103,8 @@
         "properties": {
           "machineName": {
             "type": "string",
-            "pattern": "^[\\w0-9\\-\\.]{1,255}$"
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9_]+(?:[.\\-][A-Za-z0-9_]+)*$"
           },
           "majorVersion": {
             "type": "integer",
@@ -129,7 +132,8 @@
         "properties": {
           "machineName": {
             "type": "string",
-            "pattern": "^[\\w0-9\\-\\.]{1,255}$"
+            "maxLength": 255,
+            "pattern": "^[A-Za-z0-9_]+(?:[.\\-][A-Za-z0-9_]+)*$"
           },
           "majorVersion": {
             "type": "integer",

@@ -1,17 +1,27 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import path from 'path';
 
-/** @constant {string} MACHINE_NAME_CORE Core pattern for H5P machine names, extracted from H5P core. */
-const MACHINE_NAME_CORE = String.raw`[\w\-\.]{1,255}`;
+/** @constant {number} MACHINE_NAME_MAX_LENGTH Maximum length of an H5P machine name. */
+export const MACHINE_NAME_MAX_LENGTH = 255;
 
-/** @constant {RegExp} REGEXP_MACHINE_NAME Regular expression for H5P machine names. */
-export const REGEXP_MACHINE_NAME = new RegExp(`^${MACHINE_NAME_CORE}$`, 'i');
+/**
+ * @constant {string} MACHINE_NAME_SAFE_CORE Pattern for machine names that are safe path segments:
+ * alphanumeric/underscore segments separated by single `.` or `-`. Rejects `.`, `..`, dotfiles, `a..b`, trailing `.`.
+ */
+export const MACHINE_NAME_SAFE_CORE = String.raw`[A-Za-z0-9_]+(?:[.\-][A-Za-z0-9_]+)*`;
 
-/** @constant {RegExp} REGEXP_MACHINE_NAME_STRICT Regular expression for H5P machine names excl. white space. */
-export const REGEXP_MACHINE_NAME_STRICT = new RegExp(`^(?!.*\\s)${MACHINE_NAME_CORE}$`, 'i');
+/** @constant {RegExp} REGEXP_MACHINE_NAME_SAFE Safe H5P machine names (length is checked separately). */
+export const REGEXP_MACHINE_NAME_SAFE = new RegExp(`^${MACHINE_NAME_SAFE_CORE}$`);
+
+/** @constant {RegExp} REGEXP_LIBRARY_FOLDER_NAME Library folder names `<machineName>-<major>.<minor>`. */
+export const REGEXP_LIBRARY_FOLDER_NAME = new RegExp(`^${MACHINE_NAME_SAFE_CORE}-[0-9]+\\.[0-9]+$`);
 
 /** @constant {RegExp} REGEXP_LIBRARY_FILE_NAME Regular expression for H5P library file names. */
-export const REGEXP_LIBRARY_FILE_NAME = new RegExp(`^${MACHINE_NAME_CORE}-[0-9]+\\.[0-9]+(?:\\.[0-9]+)?\\.h5p$`, 'i');
+export const REGEXP_LIBRARY_FILE_NAME = new RegExp(
+  `^${MACHINE_NAME_SAFE_CORE}-[0-9]+\\.[0-9]+(?:\\.[0-9]+)?\\.h5p$`,
+  'i',
+);
+
 /**
  * Get all library folders from a specified base path.
  * @param {string} basepath The base path where the library folders are located.
@@ -109,7 +119,41 @@ export const findH5PDependenciesInSemantics = (semanticsChunk) => {
  * @returns {boolean} True if valid, false otherwise.
  */
 export const isValidMachineName = (machineName) => {
-  return REGEXP_MACHINE_NAME_STRICT.test(machineName);
+  return typeof machineName === 'string' &&
+    machineName.length <= MACHINE_NAME_MAX_LENGTH &&
+    REGEXP_MACHINE_NAME_SAFE.test(machineName);
+};
+
+/**
+ * Check whether library folder name `<machineName>-<major>.<minor>` is valid.
+ * @param {string} folderName The folder name to validate.
+ * @returns {boolean} True if valid, false otherwise.
+ */
+export const isValidLibraryFolderName = (folderName) => {
+  return typeof folderName === 'string' &&
+    REGEXP_LIBRARY_FOLDER_NAME.test(folderName) &&
+    isValidMachineName(decomposeLibraryFileName(folderName).machineName);
+};
+
+/**
+ * Check whether library file or folder name belongs to given library.
+ * @param {string} name Library file name (`<machineName>-<major>.<minor>[.<patch>].h5p`) or folder name.
+ * @param {string} machineName Machine name to match.
+ * @param {string|number} [majorVersion] Major version to match, if given.
+ * @param {string|number} [minorVersion] Minor version to match, if given.
+ * @returns {boolean} True if the name belongs to the library, false otherwise.
+ */
+export const matchesLibrary = (name, machineName, majorVersion, minorVersion) => {
+  const parts = decomposeLibraryFileName(name);
+  if (parts.machineName !== machineName) {
+    return false;
+  }
+
+  if (majorVersion !== undefined && majorVersion !== null && `${parts.majorVersion}` !== `${majorVersion}`) {
+    return false;
+  }
+
+  return minorVersion === undefined || minorVersion === null || `${parts.minorVersion}` === `${minorVersion}`;
 };
 
 /**

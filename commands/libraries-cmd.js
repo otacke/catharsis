@@ -6,7 +6,7 @@ import Importer from '../models/importer.js';
 import Libraries from '../models/libraries.js';
 import Manifest from '../models/manifest.js';
 
-import { decomposeUberName } from '../services/h5p-utils.js';
+import { decomposeUberName, matchesLibrary } from '../services/h5p-utils.js';
 
 export default class LibrariesCmd {
 
@@ -60,15 +60,13 @@ export default class LibrariesCmd {
   async remove(uberName) {
     const { machineName, majorVersion, minorVersion } = decomposeUberName(uberName);
 
-    let relevantFolders = this.libraries.getLibraryFolderNames();
-    if (majorVersion && minorVersion) {
-      relevantFolders = relevantFolders
-        .filter((folderName) => folderName.startsWith(`${machineName}-${majorVersion}.${minorVersion}`));
-    }
-    else {
-      relevantFolders = relevantFolders
-        .filter((folderName) => folderName.startsWith(`${machineName}-`));
-    }
+    const hasVersion = Boolean(majorVersion && minorVersion);
+    const relevantFolders = this.libraries.getLibraryFolderNames()
+      .filter((folderName) => {
+        return hasVersion ?
+          matchesLibrary(folderName, machineName, majorVersion, minorVersion) :
+          matchesLibrary(folderName, machineName);
+      });
 
     let list = this.libraries.getList({ filter: { machineName } });
 

@@ -13,7 +13,12 @@ import Manifest from '../models/manifest.js';
 import MirrorCmd from './mirror-cmd.js';
 import UpdateCmd, { updateServedData } from './update-cmd.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
-import { isValidLibraryFileName, isValidMachineName } from '../services/h5p-utils.js';
+import {
+  isValidLibraryFileName,
+  isValidLibraryFolderName,
+  isValidMachineName,
+  matchesLibrary,
+} from '../services/h5p-utils.js';
 import { getLocalIPAddress, isValidUUID, loadConfig } from '../services/utils.js';
 
 /** @constant {number} HTTP_ERROR_BAD_REQUEST Error code for bad request. */
@@ -24,12 +29,6 @@ const HTTP_ERROR_NOT_FOUND = 404;
 
 /** @constant {number} SHUTDOWN_TIMEOUT_MS Timeout for forced shutdown. */
 const SHUTDOWN_TIMEOUT_MS = 10000;
-
-/**
- * @constant {RegExp} REGEXP_LIBRARY_FOLDER Library folder name `<machineName>-<major>.<minor>`.
- * Machine name: alphanumeric/underscore segments separated by single `.` or `-`, so no `.`, `..` or dotfiles.
- */
-const REGEXP_LIBRARY_FOLDER = /^(?=.{1,255}-\d+\.\d+$)[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*-\d+\.\d+$/;
 
 /** @constant {RegExp} REGEXP_ASSET_FILE Allowed file names below /files (image extension allowlist). */
 const REGEXP_ASSET_FILE = /^\/[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?\.(?:png|jpe?g|gif|webp)$/i;
@@ -142,7 +141,7 @@ class H5PServer {
 
     this.app.get('/libraries/:folder/icon.svg', (req, res) => {
       const { folder } = req.params;
-      if (!REGEXP_LIBRARY_FOLDER.test(folder)) {
+      if (!isValidLibraryFolderName(folder)) {
         return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
       }
 
@@ -260,7 +259,7 @@ class H5PServer {
     const exportsPath = path.join(this.dirname, '..', 'assets', 'exports');
     const exportFiles = readdirSync(exportsPath);
 
-    const exportFile = exportFiles.find((file) => file.startsWith(`${machineName}-`) && isValidLibraryFileName(file));
+    const exportFile = exportFiles.find((file) => isValidLibraryFileName(file) && matchesLibrary(file, machineName));
     if (!exportFile) {
       return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'Export not found' });
     }
