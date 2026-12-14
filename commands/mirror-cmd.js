@@ -139,21 +139,30 @@ export default class MirrorCmd {
       return;
     }
 
-    const importWasSuccessful = await this.importContentType(item.id, url, settings);
-    if (importWasSuccessful) {
-      await this.updateLocalMetadata(item, settings);
-      return `${item.id} ${remoteVersion}`;
+    const result = await this.importContentType(item, url, settings);
+    if (!result.ok) {
+      return;
     }
+
+    // The content type itself may have been kept as installed (e.g. local origin); then keep its metadata as well.
+    if (!result.mainInstalled) {
+      console.warn(chalk.yellow(`Warning: ${item.id} ${remoteVersion} was not installed, keeping local version`));
+      return;
+    }
+
+    await this.updateLocalMetadata(item, settings);
+    return `${item.id} ${remoteVersion}`;
   }
 
   /**
    * Import a content type from the remote URL.
-   * @param {string} machineName Machine name of the content type.
+   * @param {object} item Content type item from the mirror.
    * @param {string} url URL to mirror content types from.
    * @param {object} settings Mirror security settings.
-   * @returns {Promise<boolean>} True if import was successful, false otherwise.
+   * @returns {Promise<{ ok: boolean, installed: string[], mainInstalled: boolean }>} Result of the import.
    */
-  async importContentType(machineName, url, settings) {
+  async importContentType(item, url, settings) {
+    const machineName = item.id;
     const contentTypeURL = url.endsWith('/') ? `${url}${machineName}` : `${url}/${machineName}`;
 
     // Stream the package into a private temp directory instead of buffering it in memory.
@@ -170,10 +179,16 @@ export default class MirrorCmd {
       });
       if (error) {
         console.error(chalk.red(error));
-        return false;
+        return { ok: false, installed: [], mainInstalled: false };
       }
 
-      return await this.importer.import(packageFilePath);
+      return await this.importer.import(packageFilePath, {
+        mirror: {
+          origin: url,
+          expected: { machineName, version: item.version },
+          policy: settings.policy,
+        },
+      });
     }
     finally {
       rmSync(downloadFolderPath, { recursive: true, force: true });

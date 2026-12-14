@@ -72,6 +72,9 @@ The one property that you __must__ set in the configuration is `domain`. It's re
 | mirrors[].allowInsecure    | boolean  | If `true`, allow this mirror's URL to use `http` instead of `https`. Discouraged. _Default: false_ | optional     |
 | mirrors[].allowPrivateNetworks | boolean | If `true`, allow this mirror (and its asset hosts) to resolve to private/internal IP addresses, e.g. for an intranet mirror. _Default: false_ | optional     |
 | mirrors[].assetHosts       | string[] | Additional exact hostnames that may serve screenshots for this mirror. Without them, only the mirror's own host is allowed. _Default: []_ | optional     |
+| mirrors[].allow            | string[] | Only these libraries may be installed from this mirror: exact machine names or prefixes ending in `*`, e.g. `H5P.*`. An empty list allows nothing. _Default: all allowed_ | optional     |
+| mirrors[].deny             | string[] | Libraries that must not be installed from this mirror (same syntax as `allow`). Wins over `allow`. | optional     |
+| mirrors[].adoptUnknown     | boolean  | If `true`, this mirror may update libraries whose origin is unknown, see "Library origins". _Default: false_ | optional     |
 | limits                     | object   | Size and time limits for mirroring, see below                                   | optional     |
 | trustProxy                 | string/boolean/number | Express `trust proxy` setting; use `"loopback"` behind a local reverse proxy. _Default: "loopback"_ | optional     |
 | rateLimitWindowMS          | number   | Time in ms for rate limit window for an IP, _Default: 360000_                   | optional     |
@@ -95,6 +98,13 @@ The `limits` object can override these defaults:
 | zipMaxTotalBytes  | 524288000 (500 MB)  | Maximum total uncompressed size of a package              |
 | zipMaxFileBytes   | 52428800 (50 MB)    | Maximum uncompressed size of a single file in a package   |
 | zipMaxRatio       | 100                 | Maximum compression ratio of a single file in a package   |
+
+##### Library origins
+Catharsis records where each installed library came from in `assets/library-origins.json`: either `local` (added with `libraries add`) or the URL of the mirror. A mirror only installs the content type it announces and the libraries that this content type needs. It may add libraries that are not installed yet, but it only updates a library that came from the same mirror, and it never downgrades. Libraries added locally or by another mirror are kept, with a warning.
+
+Libraries installed before Catharsis tracked origins have an unknown origin and are treated like local ones. Set `adoptUnknown` for a mirror to let its next update take them over.
+
+If a content type needs a library that the mirror's `allow`/`deny` lists block and that is not installed yet, the whole package is rejected.
 
 ##### Example
 An example that forces Catharsis to listen on the IP address `0.0.0.0`, to use the domain "catharsis.your-domain.com", and to mirror H5P Groups's content types from their H5P Content Type Hub server every six hours, and to redirect requests to the content types to the original server would look like this:

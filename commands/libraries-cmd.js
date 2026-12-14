@@ -42,8 +42,8 @@ export default class LibrariesCmd {
    */
   async add(zipFileName) {
     const importer = new Importer();
-    const importWasSuccessful = await importer.import(zipFileName);
-    if (!importWasSuccessful) {
+    const result = await importer.import(zipFileName);
+    if (!result.ok) {
       console.error(chalk.red('Import failed'));
       return;
     }

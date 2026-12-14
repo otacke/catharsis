@@ -58,23 +58,6 @@ export const compareVersions = (v1, v2) => {
 };
 
 /**
- * Check if canditate is a newer patch version than old.
- * @param {string} old The old version string.
- * @param {string} candidate The candidate version string.
- * @returns {boolean} True if candidate is a newer patch version than old, false otherwise.
- */
-export const isNewerPatchVersion = (old, candidate) => {
-  const oldParts = old.split('.').map(Number);
-  const candidateParts = candidate.split('.').map(Number);
-
-  if (candidateParts[0] !== oldParts[0] || candidateParts[1] !== oldParts[1]) {
-    return false;
-  }
-
-  return candidateParts[2] > oldParts[2];
-};
-
-/**
  * Check if a string is a valid UUID.
  * @param {string} uuid The UUID to validate.
  * @returns {boolean} True if the UUID is valid, false otherwise.
@@ -140,7 +123,7 @@ const validateMirrors = (mirrors) => {
  * Resolve the security-relevant settings for mirroring from a mirror URL.
  * @param {string} url Mirror URL (the configured endpoint, not a derived package/screenshot URL).
  * @param {object} [config] Configuration object (with mirrors); loaded from file if not given.
- * @returns {object} Settings: { allowedHosts, protocols, allowPrivateNetworks, limits }.
+ * @returns {object} Settings: { allowedHosts, protocols, allowPrivateNetworks, policy, limits }.
  */
 export const getMirrorSettings = (url, config) => {
   const loadedConfig = config ?? loadConfig();
@@ -157,6 +140,7 @@ export const getMirrorSettings = (url, config) => {
     allowedHosts,
     protocols,
     allowPrivateNetworks: entry?.allowPrivateNetworks ?? false,
+    policy: { allow: entry?.allow, deny: entry?.deny, adoptUnknown: entry?.adoptUnknown ?? false },
     limits,
   };
 };

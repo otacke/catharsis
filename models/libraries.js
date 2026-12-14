@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
+import LibraryOrigins from './library-origins.js';
 import { removeDirectorySync } from '../services/fs-utils.js';
 import {
   decomposeLibraryFileName,
@@ -227,7 +228,13 @@ export default class Libraries {
       return;
     }
 
+    // Read first, so an invalid provenance store stops the removal before anything is deleted.
+    const origins = new LibraryOrigins();
+
     removeDirectorySync(folderPath);
+
+    origins.remove(path.basename(folderPath));
+    origins.write();
 
     this.update();
   }

@@ -194,3 +194,29 @@ export const matchesLibrary = (name, machineName, majorVersion, minorVersion) =>
 export const isValidLibraryFileName = (fileName) => {
   return REGEXP_LIBRARY_FILE_NAME.test(fileName);
 };
+
+/**
+ * Check whether a machine name matches a pattern: exact name, or prefix with a trailing `*` (e.g. `H5P.*`).
+ * @param {string} machineName Machine name to check.
+ * @param {string} pattern Pattern to match.
+ * @returns {boolean} True if the machine name matches.
+ */
+export const matchesNamePattern = (machineName, pattern) => {
+  return pattern.endsWith('*') ? machineName.startsWith(pattern.slice(0, -1)) : machineName === pattern;
+};
+
+/**
+ * Check whether a machine name may be installed under an allow/deny policy. Deny wins; no allow list allows all.
+ * @param {string} machineName Machine name to check.
+ * @param {object} [policy] Policy.
+ * @param {string[]} [policy.allow] Allow list; if set (even empty), only matching names are allowed.
+ * @param {string[]} [policy.deny] Deny list.
+ * @returns {boolean} True if the machine name is allowed.
+ */
+export const isAllowedByPolicy = (machineName, { allow, deny } = {}) => {
+  if ((deny ?? []).some((pattern) => matchesNamePattern(machineName, pattern))) {
+    return false;
+  }
+
+  return !Array.isArray(allow) || allow.some((pattern) => matchesNamePattern(machineName, pattern));
+};
