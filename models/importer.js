@@ -13,7 +13,7 @@ import { fileURLToPath } from 'url';
 
 import AdmZip from 'adm-zip';
 
-import { removeDirectorySync } from '../services/fs-utils.js';
+import { assertPathInside, removeDirectorySync } from '../services/fs-utils.js';
 import { getLibraryFolderNames, readLibraryJson } from '../services/h5p-utils.js';
 import { compareVersions, isNewerPatchVersion, loadConfig } from '../services/utils.js';
 
@@ -84,12 +84,11 @@ const extractZip = (zipFilePath, extractTo, limits) => {
  * @throws {Error} If path traversal is detected.
  */
 const validateZipEntries = (zip, extractTo) => {
-  const extractToReal = path.resolve(extractTo);
-  const entries = zip.getEntries();
-
-  for (const entry of entries) {
-    const entryPath = path.resolve(extractTo, entry.entryName);
-    if (!entryPath.startsWith(extractToReal + path.sep) && entryPath !== extractToReal) {
+  for (const entry of zip.getEntries()) {
+    try {
+      assertPathInside(extractTo, path.resolve(extractTo, entry.entryName), { allowBase: true });
+    }
+    catch {
       throw new Error(`Path traversal detected in ZIP: ${entry.entryName}`);
     }
   }
@@ -193,31 +192,6 @@ const updateLibraries = (tempFolderPath, librariesPath, newIdentityMapping, loca
       path.join(librariesPath, newIdentity.folderName),
     );
   });
-};
-
-/**
- * Validate that a file path is within allowed directories.
- * @param {string} filePath The file path to validate.
- * @param {string} allowedDirectory The allowed base directory.
- * @throws {Error} If path traversal or invalid file is detected.
- */
-const validateFilePath = (filePath, allowedDirectory) => {
-  const resolvedPath = path.resolve(filePath);
-  const resolvedAllowed = path.resolve(allowedDirectory);
-
-  if (!resolvedPath.startsWith(resolvedAllowed + path.sep)) {
-    throw new Error('File path is outside allowed directory');
-  }
-
-  const stats = lstatSync(resolvedPath);
-
-  if (stats.isSymbolicLink()) {
-    throw new Error('Symbolic links are not allowed');
-  }
-
-  if (!stats.isFile()) {
-    throw new Error('Path does not point to a file');
-  }
 };
 
 export default class Importer {

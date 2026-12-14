@@ -59,6 +59,28 @@ export const writeFileAtomic = (filePath, data, mode) => {
 };
 
 /**
+ * Assert that a target path lies inside a base directory (after resolving "..", "." and relative parts).
+ * Does not follow symlinks; callers that need that must check with lstat themselves.
+ * @param {string} basePath Base directory.
+ * @param {string} targetPath Path to check, absolute or relative to the current working directory.
+ * @param {object} [options] Options.
+ * @param {boolean} [options.allowBase] If true, the base directory itself is accepted as well.
+ * @returns {string} The resolved target path.
+ * @throws {Error} If the target is outside the base directory.
+ */
+export const assertPathInside = (basePath, targetPath, { allowBase = false } = {}) => {
+  const resolvedBase = path.resolve(basePath);
+  const resolvedTarget = path.resolve(targetPath);
+
+  const isInside = resolvedTarget.startsWith(`${resolvedBase}${path.sep}`);
+  if (!isInside && !(allowBase && resolvedTarget === resolvedBase)) {
+    throw new Error(`Path "${targetPath}" is outside of "${basePath}"`);
+  }
+
+  return resolvedTarget;
+};
+
+/**
  * Clean up temporary files
  */
 export const cleanUpTempFiles = () => {

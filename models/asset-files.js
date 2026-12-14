@@ -1,14 +1,33 @@
 
 import crypto from 'crypto';
-import { readdirSync, unlinkSync, writeFileSync } from 'fs';
+import { readdirSync, unlinkSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
+import { assertPathInside, writeFileAtomic } from '../services/fs-utils.js';
 import { safeFetchBuffer } from '../services/safe-fetch.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 import { loadConfig } from '../services/utils.js';
+
+/** @constant {number} ASSET_FILE_PERMISSIONS File permissions for asset files. */
+const ASSET_FILE_PERMISSIONS = 0o644; // rw-r--r--
+
+/** @constant {RegExp} REGEXP_ASSET_NAME Allowed asset file base names (no path separators). */
+const REGEXP_ASSET_NAME = /^[A-Za-z0-9_.-]+$/;
+
+/** @constant {RegExp} REGEXP_ASSET_EXTENSION Allowed asset file extensions. */
+const REGEXP_ASSET_EXTENSION = /^[A-Za-z0-9]{1,10}$/;
+
+/**
+ * Check whether a name is safe to use as an asset file base name.
+ * @param {string} name Name to check.
+ * @returns {boolean} True if the name is a single, harmless path segment.
+ */
+const isSafeAssetName = (name) => {
+  return typeof name === 'string' && REGEXP_ASSET_NAME.test(name) && !name.includes('..');
+};
 
 const MIME_TYPES_TO_EXTENSIONS = {
   'image/jpeg': 'jpg',
@@ -70,14 +89,21 @@ export default class AssetFiles {
    */
   async addFromURL(url, name = crypto.randomUUID(), fetchSettings = {}) {
     try {
+      // Names may derive from mirror data (machine names), so they must never contain path parts.
+      if (!isSafeAssetName(name)) {
+        throw new Error(`Invalid asset file name: ${name}`);
+      }
+
       const buffer = await safeFetchBuffer(url, fetchSettings);
 
+      // TODO: B10 replaces this with an extension derived from the sniffed file type.
       const extension = getExtensionFromURL(url);
-      if (extension) {
+      if (extension && REGEXP_ASSET_EXTENSION.test(extension)) {
         name = `${name}.${extension}`;
       }
 
-      writeFileSync(path.join(this.basepath, name), buffer);
+      const filePath = assertPathInside(this.basepath, path.join(this.basepath, name));
+      writeFileAtomic(filePath, buffer, ASSET_FILE_PERMISSIONS);
 
       const base = `${this.config.protocol}://${this.config.domain ?? this.config.hostname}`;
       const fileURL = `${base}/files/${name}`;

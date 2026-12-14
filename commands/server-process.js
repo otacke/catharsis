@@ -12,7 +12,7 @@ import cron from 'node-cron';
 import Manifest from '../models/manifest.js';
 import MirrorCmd from './mirror-cmd.js';
 import UpdateCmd, { updateServedData } from './update-cmd.js';
-import { cleanUpTempFiles } from '../services/fs-utils.js';
+import { assertPathInside, cleanUpTempFiles } from '../services/fs-utils.js';
 import {
   acquireLock,
   ASSETS_LOCK,
@@ -357,11 +357,11 @@ class H5PServer {
       return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'Export not found' });
     }
 
-    const filePath = path.join(exportsPath, exportFile);
-    const resolvedPath = path.resolve(filePath);
-    const resolvedExportsPath = path.resolve(exportsPath);
-
-    if (!resolvedPath.startsWith(`${resolvedExportsPath}${path.sep}`)) {
+    let resolvedPath;
+    try {
+      resolvedPath = assertPathInside(exportsPath, path.join(exportsPath, exportFile));
+    }
+    catch {
       return res.status(HTTP_ERROR_BAD_REQUEST).json({ error: 'Invalid file path' });
     }
 

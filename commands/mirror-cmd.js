@@ -12,7 +12,7 @@ import Manifest from '../models/manifest.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
 import { fetchContentTypeCache, fetchH5PContentType } from '../services/h5p-content-type-hub-utils.js';
 import { compareVersions, getMirrorSettings, loadConfig } from '../services/utils.js';
-import { decomposeUberName } from '../services/h5p-utils.js';
+import { decomposeUberName, isValidMachineName } from '../services/h5p-utils.js';
 
 export default class MirrorCmd {
 
@@ -110,6 +110,13 @@ export default class MirrorCmd {
    * @returns {Promise<string|undefined>} Uber name of the updated content type or undefined if not updated.
    */
   async processContentType(item, url, settings) {
+    // item.id is used in URLs and file names, so it must be a safe machine name.
+    // TODO: B6/B7 replace this with schema validation of the whole item.
+    if (!isValidMachineName(item?.id)) {
+      console.error(chalk.red('Skipping content type with invalid machine name'));
+      return;
+    }
+
     const remoteVersion = `${item.version.major}.${item.version.minor}.${item.version.patch}`;
     const localVersions = this.libraries
       .getList({ filter: { machineName: item.id } })
