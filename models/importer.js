@@ -28,7 +28,7 @@ import {
   readLibraryJson,
 } from '../services/h5p-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
-import { compareVersions, loadConfig } from '../services/utils.js';
+import { compareVersions, loadConfig, safeText } from '../services/utils.js';
 
 /** @constant {number} LIBRARY_FILE_PERMISSIONS File permissions for library files. */
 export const LIBRARY_FILE_PERMISSIONS = 0o644; // rw-r--r--
@@ -50,6 +50,9 @@ const UNIX_FILE_TYPE_SYMLINK = 0o120000;
 
 /** @constant {RegExp} REGEXP_CONTROL_CHARS Control characters, including NUL. */
 const REGEXP_CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/** @constant {number} IMPORT_ERROR_MAX_LENGTH Maximum length of an import error message in logs. */
+const IMPORT_ERROR_MAX_LENGTH = 500;
 
 /** @constant {number} TEMP_DIRECTORY_PERMISSIONS File permissions for temporary directories. */
 export const TEMP_DIRECTORY_PERMISSIONS = 0o700; // rwx------
@@ -500,7 +503,8 @@ export default class Importer {
       };
     }
     catch (error) {
-      console.log(error);
+      // Messages may contain archive data (file names, JSON), so they are made safe for the terminal.
+      console.error(chalk.red(`Error: Import failed: ${safeText(error?.message ?? error, IMPORT_ERROR_MAX_LENGTH)}`));
       if (tempFolderPath && existsSync(tempFolderPath)) {
         removeDirectorySync(tempFolderPath);
       }

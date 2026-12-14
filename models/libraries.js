@@ -14,7 +14,7 @@ import {
   readLibraryJson,
 } from '../services/h5p-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
-import { compareVersions, loadConfig } from '../services/utils.js';
+import { compareVersions, loadConfig, safeText } from '../services/utils.js';
 
 export default class Libraries {
 
@@ -70,7 +70,9 @@ export default class Libraries {
           return libraryJson;
         }
         catch (error) {
-          console.warn(chalk.yellow(`Warning: Skipping library ${folder} with invalid library.json: ${error.message}`));
+          console.warn(chalk.yellow(
+            `Warning: Skipping library ${safeText(folder)} with invalid library.json: ${safeText(error.message)}`,
+          ));
           return undefined;
         }
       })

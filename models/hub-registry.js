@@ -8,6 +8,7 @@ import Libraries from './libraries.js';
 import { isValidManifestEntry } from './manifest.js';
 import { assertPathInside, writeFileAtomic } from '../services/fs-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
+import { safeText } from '../services/utils.js';
 
 /** @constant {number} REGISTRY_FILE_PERMISSIONS File permissions for registry files. */
 const REGISTRY_FILE_PERMISSIONS = 0o644; // rw-r--r--
@@ -62,13 +63,15 @@ export default class HubRegistry {
     manifestData.contentTypes.forEach((contentType) => {
       // Invalid (e.g. hand-edited) entries stay in manifest.json, but are not served.
       if (!isValidManifestEntry(contentType)) {
-        console.warn(chalk.yellow(`Warning: Not serving ${contentType?.id} because its manifest entry is invalid`));
+        const id = safeText(contentType?.id);
+        console.warn(chalk.yellow(`Warning: Not serving ${id} because its manifest entry is invalid`));
         return;
       }
 
       const libraryJson = libraries.getLibraryJson(contentType.id);
       if (!libraryJson) {
-        console.warn(chalk.yellow(`Warning: Not serving ${contentType.id} because its library is not installed`));
+        const id = safeText(contentType.id);
+        console.warn(chalk.yellow(`Warning: Not serving ${id} because its library is not installed`));
         return;
       }
 
@@ -111,7 +114,7 @@ export default class HubRegistry {
     this.data.contentTypes = (this.data.contentTypes ?? []).filter((contentType) => {
       const result = validate('hub-content-types-local-schema', { contentTypes: [contentType] });
       if (!result.valid) {
-        console.warn(chalk.yellow(`Warning: Dropping invalid registry entry for ${contentType?.id}:`));
+        console.warn(chalk.yellow(`Warning: Dropping invalid registry entry for ${safeText(contentType?.id)}:`));
         formatErrors(result.errors).forEach((message) => console.warn(chalk.yellow(`- ${message}`)));
       }
       return result.valid;

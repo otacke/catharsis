@@ -27,7 +27,7 @@ import {
   matchesLibrary,
 } from '../services/h5p-utils.js';
 import { isUrl } from '../services/schema-utils.js';
-import { getLocalIPAddress, isValidUUID, loadConfig } from '../services/utils.js';
+import { getLocalIPAddress, isValidUUID, loadConfig, safeText } from '../services/utils.js';
 
 /** @constant {number} HTTP_ERROR_BAD_REQUEST Error code for bad request. */
 const HTTP_ERROR_BAD_REQUEST = 400;
@@ -90,7 +90,7 @@ class H5PServer {
           this.queueMirrorRun(mirror);
         }
         catch (error) {
-          console.error(chalk.red(`Error mirroring ${mirror.url}:`), error);
+          console.error(chalk.red(`Error mirroring ${mirror.url}: ${safeText(error?.message ?? error)}`));
         }
       });
 
@@ -127,7 +127,7 @@ class H5PServer {
         }
       })
       .catch((error) => {
-        console.error(chalk.red(`Error mirroring ${mirror.url}:`), error);
+        console.error(chalk.red(`Error mirroring ${mirror.url}: ${safeText(error?.message ?? error)}`));
       })
       .finally(() => {
         this.pendingMirrorURLs.delete(mirror.url);

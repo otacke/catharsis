@@ -7,7 +7,7 @@ import chalk from 'chalk';
 import { writeFileAtomic } from '../services/fs-utils.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
-import { compareVersions, loadConfig } from '../services/utils.js';
+import { compareVersions, loadConfig, safeText } from '../services/utils.js';
 
 /** @constant {number} JSON_INDENTATION Intentation for json file. */
 const JSON_INDENTATION = 2;
@@ -157,7 +157,7 @@ const setLicenseAttributes = (licenseId) => {
 export const isValidManifestEntry = (entry) => {
   const result = validate('manifest-schema', { contentTypes: [entry] });
   if (!result.valid) {
-    console.warn(chalk.yellow(`Warning: Invalid manifest entry for ${entry?.id}:`));
+    console.warn(chalk.yellow(`Warning: Invalid manifest entry for ${safeText(entry?.id)}:`));
     formatErrors(result.errors).forEach((message) => console.warn(chalk.yellow(`- ${message}`)));
   }
 

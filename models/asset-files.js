@@ -9,7 +9,7 @@ import chalk from 'chalk';
 import { assertPathInside, writeFileAtomic } from '../services/fs-utils.js';
 import { safeFetchBuffer } from '../services/safe-fetch.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
-import { loadConfig } from '../services/utils.js';
+import { loadConfig, safeText } from '../services/utils.js';
 
 /** @constant {number} ASSET_FILE_PERMISSIONS File permissions for asset files. */
 const ASSET_FILE_PERMISSIONS = 0o644; // rw-r--r--
@@ -98,7 +98,7 @@ export default class AssetFiles {
       return fileURL;
     }
     catch (error) {
-      console.error(chalk.red('Error: Unable to add file from URL', error));
+      console.error(chalk.red(`Error: Unable to add file from URL: ${safeText(error?.message ?? error)}`));
       return;
     }
   }

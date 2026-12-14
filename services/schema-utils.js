@@ -6,6 +6,7 @@ import Ajv from 'ajv';
 import validator from 'validator';
 
 import { MACHINE_NAME_MAX_LENGTH, MACHINE_NAME_SAFE_CORE } from './h5p-utils.js';
+import { safeText } from './utils.js';
 
 /** @constant {string} SCHEMAS_DIR Directory holding the JSON schema files. */
 const SCHEMAS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas');
@@ -189,13 +190,13 @@ export const validate = (schemaName, data, { mode = 'strict' } = {}) => {
 };
 
 /**
- * Format Ajv validation errors for logging.
+ * Format Ajv validation errors for logging; the messages may contain untrusted data, so they are made safe.
  * @param {object[]} errors Ajv error list.
  * @returns {string[]} Human-readable error messages.
  */
 export const formatErrors = (errors) => {
   return (errors ?? []).map((error) => {
     const detail = error.keyword === 'additionalProperties' ? `: "${error.params.additionalProperty}"` : '';
-    return `${error.instancePath || '/'} ${error.message}${detail}`;
+    return safeText(`${error.instancePath || '/'} ${error.message}${detail}`);
   });
 };

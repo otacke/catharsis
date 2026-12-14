@@ -12,7 +12,7 @@ import Manifest from '../models/manifest.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
 import { fetchContentTypeCache, fetchH5PContentType } from '../services/h5p-content-type-hub-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
-import { compareVersions, getMirrorSettings, loadConfig, normalizeText } from '../services/utils.js';
+import { compareVersions, getMirrorSettings, loadConfig, normalizeText, safeText } from '../services/utils.js';
 import { decomposeUberName, isValidMachineName } from '../services/h5p-utils.js';
 
 /**
@@ -105,7 +105,7 @@ export default class MirrorCmd {
         }
       }
       catch (error) {
-        console.error(chalk.red(`Error: Skipping content type ${item.id}: ${error.message}`));
+        console.error(chalk.red(`Error: Skipping content type ${safeText(item.id)}: ${safeText(error.message)}`));
       }
     }
 
@@ -136,7 +136,7 @@ export default class MirrorCmd {
       timeoutMS: settings.limits.registryTimeoutMS,
     });
     if (!result.ok) {
-      console.error(chalk.red(result.error));
+      console.error(chalk.red(safeText(result.error)));
       return null;
     }
 
@@ -249,7 +249,7 @@ export default class MirrorCmd {
         timeoutMS: settings.limits.packageTimeoutMS,
       });
       if (error) {
-        console.error(chalk.red(error));
+        console.error(chalk.red(safeText(error)));
         return { ok: false, installed: [], mainInstalled: false };
       }
 
