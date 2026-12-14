@@ -2,6 +2,8 @@ import { readFileSync, statSync, existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import chalk from 'chalk';
+
 import { removeDirectorySync } from '../services/fs-utils.js';
 import {
   decomposeLibraryFileName,
@@ -10,6 +12,7 @@ import {
   getLibraryFolderNames,
   readLibraryJson,
 } from '../services/h5p-utils.js';
+import { formatErrors, validate } from '../services/schema-utils.js';
 import { compareVersions, loadConfig } from '../services/utils.js';
 
 export default class Libraries {
@@ -54,9 +57,23 @@ export default class Libraries {
    * @returns {object[]} An array of parsed library.json objects.
    */
   read() {
-    const libraryFolders = this.getLibraryFolderNames();
-    return libraryFolders
-      .map((folder) => readLibraryJson(this.basepath, folder));
+    // One broken library.json must not break every command, so broken libraries are skipped with a warning.
+    return this.getLibraryFolderNames()
+      .map((folder) => {
+        try {
+          const libraryJson = readLibraryJson(this.basepath, folder);
+          const result = validate('library-json-import-schema', libraryJson);
+          if (!result.valid) {
+            throw new Error(formatErrors(result.errors).join('; '));
+          }
+          return libraryJson;
+        }
+        catch (error) {
+          console.warn(chalk.yellow(`Warning: Skipping library ${folder} with invalid library.json: ${error.message}`));
+          return undefined;
+        }
+      })
+      .filter((libraryJson) => libraryJson !== undefined);
   }
 
   /**

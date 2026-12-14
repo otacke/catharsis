@@ -40,7 +40,7 @@ const processSegment = (segment) => {
   else if (segment && typeof segment === 'object' && segment !== null) {
     const processedObject = {};
     for (const key in segment) {
-      if (segment.hasOwnProperty(key)) {
+      if (Object.hasOwn(segment, key)) {
         processedObject[key] = processSegment(segment[key]);
       }
     }

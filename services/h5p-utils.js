@@ -20,6 +20,38 @@ export const REGEXP_LIBRARY_FILE_NAME = new RegExp(
   'i',
 );
 
+/** @constant {string[]} CONTENT_FILE_EXTENSIONS File extensions allowed for content files (H5P core default). */
+export const CONTENT_FILE_EXTENSIONS = [
+  'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'tif', 'tiff', 'eot', 'ttf', 'woff', 'woff2', 'otf', 'webm', 'mp4', 'ogg',
+  'mp3', 'm4a', 'wav', 'txt', 'pdf', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'csv',
+  'diff', 'patch', 'swf', 'md', 'textile', 'vtt', 'webvtt', 'gltf', 'glb',
+];
+
+/** @constant {string[]} LIBRARY_FILE_EXTENSIONS File extensions allowed for library files (H5P core default). */
+export const LIBRARY_FILE_EXTENSIONS = [...CONTENT_FILE_EXTENSIONS, 'js', 'css', 'svg', 'xml'];
+
+/**
+ * Get the nesting depth of a JSON value without recursion, so deeply nested data cannot overflow the stack.
+ * @param {object|Array|string|number|boolean|null} value Parsed JSON value.
+ * @returns {number} Nesting depth (0 for primitives, 1 for a flat object or array).
+ */
+export const getJsonDepth = (value) => {
+  let maxDepth = 0;
+  const stack = [{ value, depth: 0 }];
+
+  while (stack.length > 0) {
+    const { value: current, depth } = stack.pop();
+    if (current === null || typeof current !== 'object') {
+      continue;
+    }
+
+    maxDepth = Math.max(maxDepth, depth + 1);
+    Object.values(current).forEach((child) => stack.push({ value: child, depth: depth + 1 }));
+  }
+
+  return maxDepth;
+};
+
 /**
  * Get all library folders from a specified base path.
  * @param {string} basepath The base path where the library folders are located.
@@ -93,14 +125,14 @@ export const findH5PDependenciesInSemantics = (semanticsChunk) => {
       semanticsChunk.forEach((item) => search(item));
     }
     else if (typeof semanticsChunk === 'object' && semanticsChunk !== null) {
-      if (semanticsChunk.hasOwnProperty('options') && Array.isArray(semanticsChunk.options)) {
+      if (Object.hasOwn(semanticsChunk, 'options') && Array.isArray(semanticsChunk.options)) {
         const uberNames = semanticsChunk.options.filter((option) => /H5P\.[a-zA-Z]+ [0-9]+\.[0-9]+/.test(option));
 
         results = [...results, ...uberNames];
       }
 
       for (let key in semanticsChunk) {
-        if (semanticsChunk.hasOwnProperty(key)) {
+        if (Object.hasOwn(semanticsChunk, key)) {
           search(semanticsChunk[key]);
         }
       }

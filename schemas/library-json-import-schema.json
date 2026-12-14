@@ -31,11 +31,21 @@
     },
     "preloadedJs": {
       "type": "array",
-      "items": { "$ref": "#/definitions/assetPath" }
+      "items": {
+        "allOf": [
+          { "$ref": "#/definitions/assetPath" },
+          { "type": "object", "properties": { "path": { "type": "string", "pattern": "\\.js$" } } }
+        ]
+      }
     },
     "preloadedCss": {
       "type": "array",
-      "items": { "$ref": "#/definitions/assetPath" }
+      "items": {
+        "allOf": [
+          { "$ref": "#/definitions/assetPath" },
+          { "type": "object", "properties": { "path": { "type": "string", "pattern": "\\.css$" } } }
+        ]
+      }
     }
   },
   "required": ["machineName", "majorVersion", "minorVersion"],
@@ -47,15 +57,14 @@
         "majorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 },
         "minorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 }
       },
-      "required": ["machineName", "majorVersion", "minorVersion"],
-      "additionalProperties": false
+      "required": ["machineName", "majorVersion", "minorVersion"]
     },
     "assetPath": {
       "type": "object",
       "properties": {
         "path": {
           "type": "string",
-          "pattern": "^(?!/)(?!.*(^|/)\\.\\./?($|/))[^\\\\\\x00]+$"
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\\\x00]+$"
         }
       },
       "required": ["path"],
