@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "H5P library.json (import)",
+  "title": "H5P library.json (security)",
   "description": "Minimal, security-focused subset of library.json for import. Strict on the fields the code uses, lenient (no additionalProperties: false) otherwise, so slightly spec-violating official libraries still import.",
   "type": "object",
   "properties": {

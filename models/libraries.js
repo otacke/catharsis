@@ -63,7 +63,7 @@ export default class Libraries {
       .map((folder) => {
         try {
           const libraryJson = readLibraryJson(this.basepath, folder);
-          const result = validate('library-json-import-schema', libraryJson);
+          const result = validate('library-json-security-schema', libraryJson);
           if (!result.valid) {
             throw new Error(formatErrors(result.errors).join('; '));
           }

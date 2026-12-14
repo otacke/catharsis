@@ -260,7 +260,7 @@ const validateExtractedLibraries = (folderPath) => {
     const libraryPath = path.join(folderPath, folderName);
 
     const libraryJson = readLimitedJson(path.join(libraryPath, 'library.json'));
-    const result = validate('library-json-import-schema', libraryJson);
+    const result = validate('library-json-security-schema', libraryJson);
     if (!result.valid) {
       throw new Error(`Invalid library.json in ${folderName}: ${formatErrors(result.errors).join('; ')}`);
     }
