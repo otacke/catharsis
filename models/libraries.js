@@ -208,7 +208,7 @@ export default class Libraries {
       return false;
     }
 
-    const semantics = getSemanticsJson(uberName);
+    const semantics = this.getSemanticsJson(uberName);
     if (!semantics) {
       return true;
     }

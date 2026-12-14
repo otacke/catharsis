@@ -260,7 +260,7 @@ export default class Manifest {
       index = parseInt(indexMatch[2]);
     }
 
-    if (!json.hasOwnProperty(propertyName)) {
+    if (!Object.hasOwn(json, propertyName)) {
       return null;
     }
 
