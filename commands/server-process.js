@@ -81,10 +81,8 @@ class H5PServer {
    * Set up routes and middleware
    */
   setupMiddleware() {
-    this.app.use('/libraries', express.static('assets/libraries'));
-    this.app.use('/files', express.static('assets/files'));
-
-    this.app.use(express.urlencoded({ extended: true }));
+    // Apply trust proxy setting so req.ip reflects the real client IP behind a reverse proxy.
+    this.app.set('trust proxy', this.config.trustProxy);
 
     const rateLimiter = rateLimit({
       windowMs: this.config.rateLimitWindowMS,
@@ -94,6 +92,11 @@ class H5PServer {
       legacyHeaders: false,
     });
     this.app.use(rateLimiter);
+
+    this.app.use('/libraries', express.static('assets/libraries'));
+    this.app.use('/files', express.static('assets/files'));
+
+    this.app.use(express.urlencoded({ extended: true }));
 
     // Extra error handler, since multer crashes when receiving malformed requests
     this.app.use((err, req, res, next) => {
@@ -114,8 +117,22 @@ class H5PServer {
     this.app.get('/content-types', this.upload.none(), this.handleGetHubRegistry.bind(this));
     this.app.post('/content-types', this.upload.none(), this.handleGetHubRegistry.bind(this));
 
-    this.app.get('/content-types/:machineName', this.handleGetContentType.bind(this));
-    this.app.post('/content-types/:machineName', this.handleGetContentType.bind(this));
+    // Optional stricter rate limiter for package downloads.
+    if (this.config.downloadRateLimitMaxRequests) {
+      const downloadRateLimiter = rateLimit({
+        windowMs: this.config.rateLimitWindowMS,
+        max: this.config.downloadRateLimitMaxRequests,
+        message: { error: 'Too many download requests from this IP, please try again later.' },
+        standardHeaders: true,
+        legacyHeaders: false,
+      });
+      this.app.get('/content-types/:machineName', downloadRateLimiter, this.handleGetContentType.bind(this));
+      this.app.post('/content-types/:machineName', downloadRateLimiter, this.handleGetContentType.bind(this));
+    }
+    else {
+      this.app.get('/content-types/:machineName', this.handleGetContentType.bind(this));
+      this.app.post('/content-types/:machineName', this.handleGetContentType.bind(this));
+    }
   }
 
   /**
