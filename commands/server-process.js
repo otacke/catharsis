@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import cron from 'node-cron';
 
