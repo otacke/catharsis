@@ -11,6 +11,7 @@ import ServerCmd from './commands/server-cmd.js';
 import UpdateCmd from './commands/update-cmd.js';
 import Manifest from './models/manifest.js';
 import HubRegistry from './models/hub-registry.js';
+import { ASSETS_LOCK, getLockedMessage, withLock } from './services/lock-utils.js';
 
 const DEFAULT_FOLDERS = ['assets', 'assets/libraries', 'assets/exports', 'assets/temp', 'assets/files'];
 
@@ -69,8 +70,20 @@ class H5PContentTypeHub {
     }
   }
 
+  /**
+   * Run a command that modifies assets while holding the assets lock.
+   * @param {function} callback Command to run. May be async.
+   */
+  async runLocked(callback) {
+    const lock = await withLock(ASSETS_LOCK, callback);
+    if (!lock.acquired) {
+      console.error(chalk.red(getLockedMessage(lock)));
+      process.exitCode = 1;
+    }
+  }
+
   async handleUpdate() {
-    await this.updateCmd.updateReleases();
+    await this.runLocked(() => this.updateCmd.updateReleases());
   }
 
   async handleMirror(args) {
@@ -81,7 +94,7 @@ class H5PContentTypeHub {
     }
 
     const referToOrigin = ['refer', 'referToOrigin', 'refer-to-origin'].includes(refer);
-    await this.mirrorCmd.mirror(mirrorURL, referToOrigin);
+    await this.runLocked(() => this.mirrorCmd.mirror(mirrorURL, referToOrigin));
   }
 
   async handleLibraries(args) {
@@ -106,7 +119,7 @@ class H5PContentTypeHub {
           console.error(chalk.red('> Missing archive name'));
           return;
         }
-        await this.librariesCmd.add(arg1);
+        await this.runLocked(() => this.librariesCmd.add(arg1));
         break;
 
       case 'remove':
@@ -115,7 +128,7 @@ class H5PContentTypeHub {
           return;
         }
         machineName = arg2 ? `${arg1} ${arg2}` : arg1;
-        await this.librariesCmd.remove(machineName);
+        await this.runLocked(() => this.librariesCmd.remove(machineName));
         break;
 
       case 'dependencies':

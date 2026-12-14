@@ -1,9 +1,10 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
+import { writeFileAtomic } from '../services/fs-utils.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 import { compareVersions, loadConfig } from '../services/utils.js';
 
@@ -195,7 +196,7 @@ export default class Manifest {
     this.data = sanitize(this.data);
 
     try {
-      writeFileSync(this.filePath, JSON.stringify(this.data, null, JSON_INDENTATION));
+      writeFileAtomic(this.filePath, JSON.stringify(this.data, null, JSON_INDENTATION));
     }
     catch (error) {
       console.error(chalk.red(

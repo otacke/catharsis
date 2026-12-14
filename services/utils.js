@@ -20,9 +20,6 @@ const DEFAULT_PORT = 8080;
 /** @constant {string} DEFAULT_PID_FILE Default PID file path. */
 const DEFAULT_PID_FILE = '.server.pid';
 
-/** @constant {string} DEFAULT_UPDATE_LOCK_FILE Default update lock file path. */
-const DEFAULT_UPDATE_LOCK_FILE = '.update.lock';
-
 /** @constant {boolean} DEFAULT_DETACHED Default detached mode for the server. */
 const DEFAULT_DETACHED = false;
 
@@ -168,7 +165,6 @@ export const loadConfig = (
     hostname: DEFAULT_HOSTNAME,
     port: DEFAULT_PORT,
     pidFile: DEFAULT_PID_FILE,
-    updateLockFile: DEFAULT_UPDATE_LOCK_FILE,
     detached: DEFAULT_DETACHED,
     mirrors: DEFAULT_MIRRORS,
     rateLimitWindowMS: DEFAULT_RATE_LIMIT_WINDOW_MS,

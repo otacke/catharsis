@@ -1,5 +1,3 @@
-import { existsSync, writeFileSync, unlinkSync } from 'fs';
-
 import chalk from 'chalk';
 
 import Exporter from '../models/exporter.js';
@@ -8,31 +6,16 @@ import Libraries from '../models/libraries.js';
 import Manifest from '../models/manifest.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
-import { loadConfig } from '../services/utils.js';
 
 /**
  * Update the served data that users can access.
  * @param {string[]} uberNamesToUpdate Explicit list of uber names to update only.
  */
 export const updateServedData = async (uberNamesToUpdate) => {
-  const config = loadConfig();
 
-  if (existsSync(config.updateLockFile)) {
-    console.error(chalk.red('Update of server data already in progress. Skipping!'));
-    return;
-  }
-
-  writeFileSync(config.updateLockFile, 'updating');
-
-  try {
-    updateHubRegistry(uberNamesToUpdate);
-    await updateExports(uberNamesToUpdate);
-  }
-  finally {
-    if (existsSync(config.updateLockFile)) {
-      unlinkSync(config.updateLockFile);
-    }
-  }
+  // Caller must hold the assets lock, see services/lock-utils.js.
+  updateHubRegistry(uberNamesToUpdate);
+  await updateExports(uberNamesToUpdate);
 };
 
 /**

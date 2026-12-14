@@ -14,6 +14,13 @@ import MirrorCmd from './mirror-cmd.js';
 import UpdateCmd, { updateServedData } from './update-cmd.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
 import {
+  acquireLock,
+  ASSETS_LOCK,
+  getLockedMessage,
+  releaseAllLocks,
+  withLock,
+} from '../services/lock-utils.js';
+import {
   isValidLibraryFileName,
   isValidLibraryFolderName,
   isValidMachineName,
@@ -58,6 +65,8 @@ class H5PServer {
     this.upload = multer();
 
     this.cronJobs = [];
+    this.mirrorQueue = Promise.resolve();
+    this.pendingMirrorURLs = new Set();
     this.mirror = new MirrorCmd();
     this.update = new UpdateCmd();
 
@@ -71,14 +80,45 @@ class H5PServer {
     (this.config.mirrors ?? []).forEach((mirror) => {
       console.log(chalk.blue(`Scheduling mirroring for ${mirror.url}`));
 
-      const cronJob = cron.schedule(mirror.cron, async () => {
-        const uberNamesUpdated = await this.mirror.mirror(mirror.url, mirror.referToOrigin ?? false);
-        await updateServedData(uberNamesUpdated);
+      const cronJob = cron.schedule(mirror.cron, () => {
+        this.queueMirrorRun(mirror);
       });
 
       this.cronJobs.push(cronJob);
       cronJob.start();
     });
+  }
+
+  /**
+   * Queue a mirror run.
+   * @param {object} mirror Mirror configuration.
+   */
+  queueMirrorRun(mirror) {
+    // Serialize runs; skip only if this mirror is already pending or another process holds the assets lock.
+    if (this.pendingMirrorURLs.has(mirror.url)) {
+      console.warn(chalk.yellow(`Mirroring ${mirror.url} is still queued or running. Skipping this run.`));
+      return;
+    }
+
+    this.pendingMirrorURLs.add(mirror.url);
+
+    this.mirrorQueue = this.mirrorQueue
+      .then(async () => {
+        const lock = await withLock(ASSETS_LOCK, async () => {
+          const uberNamesUpdated = await this.mirror.mirror(mirror.url, mirror.referToOrigin ?? false);
+          await updateServedData(uberNamesUpdated);
+        });
+
+        if (!lock.acquired) {
+          console.warn(chalk.yellow(`Skipping mirroring ${mirror.url}. ${getLockedMessage(lock)}`));
+        }
+      })
+      .catch((error) => {
+        console.error(chalk.red(`Error mirroring ${mirror.url}:`), error);
+      })
+      .finally(() => {
+        this.pendingMirrorURLs.delete(mirror.url);
+      });
   }
 
   /**
@@ -289,16 +329,19 @@ class H5PServer {
   shutdown() {
     this.stopCronJobs();
 
-    console.log(chalk.blue('Cleaning up temporary files'));
-    cleanUpTempFiles();
+    // Do not pull temporary files from under a separate CLI run that holds the assets lock.
+    const lock = acquireLock(ASSETS_LOCK);
+    if (lock.acquired || lock.pid === process.pid) {
+      console.log(chalk.blue('Cleaning up temporary files'));
+      cleanUpTempFiles();
+    }
 
     if (existsSync(this.config.pidFile)) {
       unlinkSync(this.config.pidFile);
     }
 
-    if (existsSync(this.config.updateLockFile)) {
-      unlinkSync(this.config.updateLockFile);
-    }
+    // Only releases locks held by this process, never a lock of a separate CLI run.
+    releaseAllLocks();
 
     console.log(chalk.blue('H5P Content Type Hub Server stopping...'));
     this.server.close(() => {

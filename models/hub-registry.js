@@ -1,10 +1,11 @@
-import { chmodSync, readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
 import Libraries from './libraries.js';
+import { writeFileAtomic } from '../services/fs-utils.js';
 
 /** @constant {number} REGISTRY_FILE_PERMISSIONS File permissions for registry files. */
 const REGISTRY_FILE_PERMISSIONS = 0o644; // rw-r--r--
@@ -112,8 +113,7 @@ export default class HubRegistry {
    */
   write() {
     try {
-      writeFileSync(this.filePath, JSON.stringify(this.data));
-      chmodSync(this.filePath, REGISTRY_FILE_PERMISSIONS);
+      writeFileAtomic(this.filePath, JSON.stringify(this.data), REGISTRY_FILE_PERMISSIONS);
     }
     catch (error) {
       console.error(chalk.red(

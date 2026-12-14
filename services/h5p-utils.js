@@ -4,10 +4,8 @@ import path from 'path';
 /** @constant {number} MACHINE_NAME_MAX_LENGTH Maximum length of an H5P machine name. */
 export const MACHINE_NAME_MAX_LENGTH = 255;
 
-/**
- * @constant {string} MACHINE_NAME_SAFE_CORE Pattern for machine names that are safe path segments:
- * alphanumeric/underscore segments separated by single `.` or `-`. Rejects `.`, `..`, dotfiles, `a..b`, trailing `.`.
- */
+/** @constant {string} MACHINE_NAME_SAFE_CORE Pattern for machine names that are safe path segments. */
+// Alphanumeric/underscore segments separated by single `.` or `-`. Rejects `.`, `..`, dotfiles, `a..b`, trailing `.`.
 export const MACHINE_NAME_SAFE_CORE = String.raw`[A-Za-z0-9_]+(?:[.\-][A-Za-z0-9_]+)*`;
 
 /** @constant {RegExp} REGEXP_MACHINE_NAME_SAFE Safe H5P machine names (length is checked separately). */

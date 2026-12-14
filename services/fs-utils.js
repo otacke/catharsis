@@ -1,6 +1,62 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync, unlinkSync } from 'fs';
+import crypto from 'crypto';
+import {
+  closeSync,
+  existsSync,
+  fchmodSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+  writeSync,
+} from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+/** @constant {number} DEFAULT_FILE_MODE Default mode for new files (umask applies), same as fs.writeFileSync. */
+const DEFAULT_FILE_MODE = 0o666;
+
+/**
+ * Write a file atomically, so readers never see a partially written file.
+ * @param {string} filePath Path of the file to write.
+ * @param {string|Uint8Array} data Data to write.
+ * @param {number} [mode] Exact file mode. If not set, the default mode minus umask is used.
+ */
+export const writeFileAtomic = (filePath, data, mode) => {
+  // Temp file in same directory (same file system), fsync, then rename over the target, which is atomic.
+  const tempPath = `${filePath}.tmp-${crypto.randomUUID()}`;
+
+  let fd;
+  try {
+    fd = openSync(tempPath, 'wx', mode ?? DEFAULT_FILE_MODE);
+    if (mode !== undefined) {
+      fchmodSync(fd, mode);
+    }
+
+    const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += writeSync(fd, buffer, offset, buffer.length - offset);
+    }
+
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = undefined;
+
+    renameSync(tempPath, filePath);
+  }
+  catch (error) {
+    if (fd !== undefined) {
+      closeSync(fd);
+    }
+    rmSync(tempPath, { force: true });
+    throw error;
+  }
+};
 
 /**
  * Clean up temporary files

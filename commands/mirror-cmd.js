@@ -30,7 +30,9 @@ export default class MirrorCmd {
    * @returns {Promise<string[]>} List of uberNames of updated content types.
    */
   async mirror(url, referToOrigin = false) {
+    // Instances may be long-lived (server cron), so re-read state that other processes may have changed meanwhile.
     this.libraries.update();
+    this.manifest = new Manifest();
 
     if (!isURL(url)) {
       console.error(chalk.red('Invalid URL for mirroring'));
@@ -43,8 +45,15 @@ export default class MirrorCmd {
       return [];
     }
 
-    let uberNamesUpdated = await Promise.all(contentTypes.map((item) => this.processContentType(item, url)));
-    uberNamesUpdated = uberNamesUpdated.filter((contentType) => contentType !== undefined);
+    // Sequentially: items may share dependencies and all of them modify manifest.json and assets/libraries.
+    const uberNamesUpdated = [];
+    for (const item of contentTypes) {
+      // eslint-disable-next-line no-await-in-loop
+      const uberName = await this.processContentType(item, url);
+      if (uberName !== undefined) {
+        uberNamesUpdated.push(uberName);
+      }
+    }
 
     const updateCmd = new UpdateCmd();
     // Does not automatically update the Hub registry and exports!

@@ -51,6 +51,10 @@ If these do not suit your use case, please change those in the [configuration fi
 
 The one property that you __must__ set in the configuration is `domain`. It's required to set absolute URLs correctly. Please set in in your [configuration file](#changing-the-configuration-file).
 
+> __Note when upgrading from an earlier version:__ Please check your configuration file.
+> - The option `updateLockFile` has been removed. Catharsis now uses a fixed lock file `.assets.lock` in its own directory for all operations that change assets (`update`, `mirror`, `libraries add/remove` and scheduled mirroring). Remove `updateLockFile` from your configuration, otherwise Catharsis will warn that it is ignored.
+> - The configuration is now validated on startup. Invalid values (e.g. wrong types, invalid cron expressions, or mirror URLs that do not use `https` without setting `allowInsecure`) make Catharsis exit with an error message instead of being used.
+
 ##### Options
 | __Property__               | __Type__ | __Description__                                                                 | __Required__ |
 | -------------------------- | -------- | ------------------------------------------------------------------------------- | ------------ |
@@ -60,7 +64,6 @@ The one property that you __must__ set in the configuration is `domain`. It's re
 | listen                     | string   | IP address that Catharsis needs to listen to - may differ from your server IP!  | optional     |
 | port                       | number   | Port address, _Default: 8080_                                                   | optional     |
 | pidFile                    | string   | Name of file to store the process id when running, _Default: ".server.pid"_     | optional     |
-| updateLockFile             | string   | Name of file to indicate an update is in progress, _Default: ".update.lock"_    | optional     |
 | detached                   | boolean  | Default server running mode, _Default: false_                                   | optional     |
 | mirrors                    | object[] | List of endpoints to mirror hub cache from                                      | optional     |
 | mirrors[].url              | string   | URL to endpoint to mirror hub cache from                                        | required     |

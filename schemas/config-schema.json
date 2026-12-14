@@ -39,12 +39,6 @@
       "description": "Name of the file that stores the process id when running.",
       "default": ".server.pid"
     },
-    "updateLockFile": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Name of the file that indicates an update is in progress.",
-      "default": ".update.lock"
-    },
     "detached": {
       "type": "boolean",
       "description": "Default server running mode.",
