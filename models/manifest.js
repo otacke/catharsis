@@ -6,6 +6,7 @@ import chalk from 'chalk';
 
 import { writeFileAtomic } from '../services/fs-utils.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
+import { formatErrors, validate } from '../services/schema-utils.js';
 import { compareVersions, loadConfig } from '../services/utils.js';
 
 /** @constant {number} JSON_INDENTATION Intentation for json file. */
@@ -146,6 +147,21 @@ const setLicenseAttributes = (licenseId) => {
   }
 
   return null;
+};
+
+/**
+ * Check whether a manifest entry is valid according to manifest-schema.json, reporting errors if not.
+ * @param {object} entry Manifest entry.
+ * @returns {boolean} True if the entry is valid.
+ */
+export const isValidManifestEntry = (entry) => {
+  const result = validate('manifest-schema', { contentTypes: [entry] });
+  if (!result.valid) {
+    console.warn(chalk.yellow(`Warning: Invalid manifest entry for ${entry?.id}:`));
+    formatErrors(result.errors).forEach((message) => console.warn(chalk.yellow(`- ${message}`)));
+  }
+
+  return result.valid;
 };
 
 export default class Manifest {
@@ -331,9 +347,16 @@ export default class Manifest {
         }
       });
 
-      this.data.contentTypes[entryIndex] = { ...this.data.contentTypes[entryIndex], ...newData };
+      const mergedEntry = { ...this.data.contentTypes[entryIndex], ...newData };
+      if (!isValidManifestEntry(mergedEntry)) {
+        return;
+      }
+      this.data.contentTypes[entryIndex] = mergedEntry;
     }
     else {
+      if (!isValidManifestEntry(newData)) {
+        return;
+      }
       this.data.contentTypes.push(newData);
     }
 

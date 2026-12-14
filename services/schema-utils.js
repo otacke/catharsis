@@ -25,6 +25,14 @@ const HTTP_URL_FORMAT = 'http-url';
 /** @constant {string} DATE_TIME_FORMAT Ajv format name for ISO 8601 date-times. */
 const DATE_TIME_FORMAT = 'date-time';
 
+/**
+ * @constant {object} DERIVED_SCHEMAS Schemas built from another schema. The local hub schema is used for manifest.json
+ * and the served registry, whose URLs Catharsis builds from the "protocol" config and may thus be http.
+ */
+const DERIVED_SCHEMAS = {
+  'hub-content-types-local-schema': { base: 'hub-content-types-schema', from: HTTPS_URL_FORMAT, to: HTTP_URL_FORMAT },
+};
+
 // Cache of compiled validators, keyed by schema name then mode.
 const validatorCache = new Map();
 
@@ -45,7 +53,7 @@ const isMachineName = (value) => {
  * @param {string[]} protocols Allowed protocols.
  * @returns {boolean} True if the value is a valid URL with an allowed protocol.
  */
-const isUrl = (value, protocols) => {
+export const isUrl = (value, protocols) => {
   return typeof value === 'string'
     && value.length <= URL_MAX_LENGTH
     && validator.isURL(value, {
@@ -77,17 +85,51 @@ const addFormats = (ajv) => {
 };
 
 /**
- * Register all schema files with an Ajv instance, keyed by file name, so cross-file $refs resolve.
+ * Replace a format in all (sub)schemas of a JSON schema.
+ * @param {object|Array|string|number|boolean|null} schema Schema or part of it.
+ * @param {string} from Format to replace.
+ * @param {string} to Replacement format.
+ * @returns {object|Array|string|number|boolean|null} Copy of the schema with the format replaced.
+ */
+const replaceFormat = (schema, from, to) => {
+  if (Array.isArray(schema)) {
+    return schema.map((item) => replaceFormat(item, from, to));
+  }
+  if (schema === null || typeof schema !== 'object') {
+    return schema;
+  }
+
+  return Object.fromEntries(Object.entries(schema).map(([key, value]) => {
+    return [key, key === 'format' && value === from ? to : replaceFormat(value, from, to)];
+  }));
+};
+
+/**
+ * Load a schema by name. Derived schemas are built from their base schema instead of being read from a file.
+ * @param {string} schemaName Schema name without extension.
+ * @returns {object} The schema.
+ */
+const loadSchema = (schemaName) => {
+  const derived = DERIVED_SCHEMAS[schemaName];
+  if (derived) {
+    return replaceFormat(loadSchema(derived.base), derived.from, derived.to);
+  }
+
+  return JSON.parse(readFileSync(path.join(SCHEMAS_DIR, `${schemaName}.json`), 'utf8'));
+};
+
+/**
+ * Register all schema files and derived schemas with an Ajv instance, keyed by file name, so cross-file $refs resolve.
  * @param {Ajv} ajv Ajv instance.
  */
 const addSchemas = (ajv) => {
-  readdirSync(SCHEMAS_DIR)
+  const schemaNames = readdirSync(SCHEMAS_DIR)
     .filter((file) => file.endsWith('.json'))
-    .forEach((file) => {
-      const schemaName = file.replace(/\.json$/, '');
-      const schema = JSON.parse(readFileSync(path.join(SCHEMAS_DIR, file), 'utf8'));
-      ajv.addSchema(schema, `${schemaName}.json`);
-    });
+    .map((file) => file.replace(/\.json$/, ''));
+
+  [...schemaNames, ...Object.keys(DERIVED_SCHEMAS)].forEach((schemaName) => {
+    ajv.addSchema(loadSchema(schemaName), `${schemaName}.json`);
+  });
 };
 
 /**
@@ -97,7 +139,7 @@ const addSchemas = (ajv) => {
  */
 const createAjv = (mode) => {
   const options = mode === 'sanitize'
-    ? { allErrors: true, removeAdditional: 'all', useDefaults: true }
+    ? { allErrors: true, removeAdditional: 'all', useDefaults: true, coerceTypes: true }
     : { allErrors: true };
 
   const ajv = new Ajv(options);
@@ -123,9 +165,7 @@ export const getValidator = (schemaName, { mode = 'strict' } = {}) => {
     return modeCache.get(mode);
   }
 
-  const schemaPath = path.join(SCHEMAS_DIR, `${schemaName}.json`);
-  const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
-  const validate = createAjv(mode).compile(schema);
+  const validate = createAjv(mode).compile(loadSchema(schemaName));
 
   modeCache.set(mode, validate);
   return validate;

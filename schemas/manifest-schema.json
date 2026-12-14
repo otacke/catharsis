@@ -15,7 +15,7 @@
   "definitions": {
     "manifestContentType": {
       "allOf": [
-        { "$ref": "hub-content-types-schema.json#/definitions/contentType" },
+        { "$ref": "hub-content-types-local-schema.json#/definitions/contentType" },
         {
           "type": "object",
           "properties": {

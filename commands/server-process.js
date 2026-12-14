@@ -26,6 +26,7 @@ import {
   isValidMachineName,
   matchesLibrary,
 } from '../services/h5p-utils.js';
+import { isUrl } from '../services/schema-utils.js';
 import { getLocalIPAddress, isValidUUID, loadConfig } from '../services/utils.js';
 
 /** @constant {number} HTTP_ERROR_BAD_REQUEST Error code for bad request. */
@@ -345,7 +346,7 @@ class H5PServer {
     const { machineName } = req.params;
     const manifest = new Manifest();
     const entry = manifest.getEntry(machineName);
-    if (entry?.referToOrigin && entry?.origin) {
+    if (entry?.referToOrigin && this.isRedirectableOrigin(entry.origin)) {
       return res.redirect(`${entry.origin}/${machineName}`);
     }
 
@@ -366,6 +367,20 @@ class H5PServer {
     }
 
     res.download(resolvedPath);
+  }
+
+  /**
+   * Check whether requests may be redirected to an origin: https, or http for a configured mirror with allowInsecure.
+   * @param {string} origin Origin URL from manifest.json.
+   * @returns {boolean} True if the origin is safe to redirect to.
+   */
+  isRedirectableOrigin(origin) {
+    if (isUrl(origin, ['https'])) {
+      return true;
+    }
+
+    const mirror = (this.config.mirrors ?? []).find((mirror) => mirror.url === origin);
+    return Boolean(mirror?.allowInsecure) && isUrl(origin, ['http']);
   }
 
   /**

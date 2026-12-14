@@ -11,8 +11,33 @@ import Libraries from '../models/libraries.js';
 import Manifest from '../models/manifest.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
 import { fetchContentTypeCache, fetchH5PContentType } from '../services/h5p-content-type-hub-utils.js';
-import { compareVersions, getMirrorSettings, loadConfig } from '../services/utils.js';
+import { formatErrors, validate } from '../services/schema-utils.js';
+import { compareVersions, getMirrorSettings, loadConfig, normalizeText } from '../services/utils.js';
 import { decomposeUberName, isValidMachineName } from '../services/h5p-utils.js';
+
+/**
+ * Normalize the free-text fields of a content type item from a mirror in place, see normalizeText.
+ * @param {object} item Content type item (already validated).
+ */
+const normalizeTexts = (item) => {
+  ['title', 'summary', 'description', 'owner'].forEach((key) => {
+    if (typeof item[key] === 'string') {
+      item[key] = normalizeText(item[key]);
+    }
+  });
+
+  ['keywords', 'categories'].forEach((key) => {
+    if (Array.isArray(item[key])) {
+      item[key] = item[key].map(normalizeText).filter((text) => text !== '');
+    }
+  });
+
+  (item.screenshots ?? []).forEach((screenshot) => {
+    if (typeof screenshot.alt === 'string') {
+      screenshot.alt = normalizeText(screenshot.alt);
+    }
+  });
+};
 
 export default class MirrorCmd {
 
@@ -91,15 +116,40 @@ export default class MirrorCmd {
       return null;
     }
 
-    contentTypes = contentTypes.map((item) => {
-      if (referToOrigin) {
-        item.referToOrigin = true;
-      }
-      item.origin = url;
-      return item;
-    });
+    if (!Array.isArray(contentTypes)) {
+      console.error(chalk.red('Error: Mirror did not send a list of content types'));
+      return null;
+    }
 
-    return contentTypes;
+    return contentTypes
+      .filter((item, index) => {
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+          console.warn(chalk.yellow(`Warning: Skipping content type #${index}: not an object`));
+          return false;
+        }
+
+        // Local-only fields; only the admin (config/CLI) decides about them, never the mirror.
+        delete item.origin;
+        delete item.referToOrigin;
+
+        // Coerces numeric strings, removes unknown properties and fills defaults in place.
+        const result = validate('hub-content-types-schema', { contentTypes: [item] }, { mode: 'sanitize' });
+        if (!result.valid) {
+          console.warn(chalk.yellow(`Warning: Skipping invalid content type #${index}:`));
+          formatErrors(result.errors).forEach((message) => console.warn(chalk.yellow(`- ${message}`)));
+          return false;
+        }
+
+        return true;
+      })
+      .map((item) => {
+        normalizeTexts(item);
+        item.origin = url;
+        if (referToOrigin) {
+          item.referToOrigin = true;
+        }
+        return item;
+      });
   }
 
   /**
@@ -110,7 +160,7 @@ export default class MirrorCmd {
    * @returns {Promise<string|undefined>} Uber name of the updated content type or undefined if not updated.
    */
   async processContentType(item, url, settings) {
-    // item.id is used in URLs and file names, so it must be a safe machine name. TODO: schema validation (B6/B7).
+    // item.id is used in URLs and file names; checked again here in case items do not come from fetchContentTypes.
     if (!isValidMachineName(item?.id)) {
       console.error(chalk.red('Skipping content type with invalid machine name'));
       return;
@@ -128,8 +178,10 @@ export default class MirrorCmd {
     const remoteVersionIsOlder = localVersions.some((localVersion) => compareVersions(remoteVersion, localVersion) < 0);
     if (remoteVersionIsOlder) {
       const manifestEntry = this.manifest.getEntry(item.id);
-      manifestEntry.referToOrigin = false;
-      this.manifest.updateEntry(manifestEntry);
+      if (manifestEntry) {
+        manifestEntry.referToOrigin = false;
+        this.manifest.updateEntry(manifestEntry);
+      }
     }
 
     const remoteVersionIsNewer = localVersions.length === 0 ||

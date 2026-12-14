@@ -68,8 +68,16 @@
             "id": { "type": "string", "pattern": "^[A-Za-z0-9.\\-]{1,32}$" },
             "attributes": {
               "type": "object",
-              "maxProperties": 20,
-              "additionalProperties": { "type": "boolean" }
+              "properties": {
+                "useCommercially": { "type": "boolean" },
+                "modifiable": { "type": "boolean" },
+                "distributable": { "type": "boolean" },
+                "sublicensable": { "type": "boolean" },
+                "canHoldLiable": { "type": "boolean" },
+                "mustIncludeCopyright": { "type": "boolean" },
+                "mustIncludeLicense": { "type": "boolean" }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

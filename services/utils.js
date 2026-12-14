@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import Ajv from 'ajv';
 import chalk from 'chalk';
 import cron from 'node-cron';
+import sanitizeHtml from 'sanitize-html';
 import validator from 'validator';
 
 /** @constant {string} DEFAULT_PROTOCOL Default protocol for the server. */
@@ -236,4 +237,14 @@ export const loadConfig = (
   config.pidFile = path.resolve(projectRoot, config.pidFile);
 
   return config;
+};
+
+/**
+ * Normalize untrusted text for display: remove all HTML tags, control characters and surrounding whitespace.
+ * @param {string} text Text to normalize.
+ * @returns {string} Normalized text; HTML special characters stay escaped as entities.
+ */
+export const normalizeText = (text) => {
+  const withoutTags = sanitizeHtml(String(text), { allowedTags: [], allowedAttributes: {} });
+  return withoutTags.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim();
 };
