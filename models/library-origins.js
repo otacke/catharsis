@@ -2,17 +2,13 @@ import { existsSync, readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { FILE_MODE_PUBLIC_READ, JSON_INDENT } from '../services/constants.js';
 import { writeFileAtomic } from '../services/fs-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
 
 /** @constant {string} ORIGIN_LOCAL Origin of libraries added by the admin via the CLI. */
 export const ORIGIN_LOCAL = 'local';
 
-/** @constant {number} ORIGINS_FILE_PERMISSIONS File permissions for the provenance store. */
-const ORIGINS_FILE_PERMISSIONS = 0o644; // rw-r--r--
-
-/** @constant {number} JSON_INDENT Indentation of the stored JSON. */
-const JSON_INDENT = 2;
 
 /**
  * Provenance store recording where each installed library folder came from; no entry means unknown origin.
@@ -82,6 +78,6 @@ export default class LibraryOrigins {
    * Write the provenance store atomically.
    */
   write() {
-    writeFileAtomic(this.filePath, `${JSON.stringify(this.data, null, JSON_INDENT)}\n`, ORIGINS_FILE_PERMISSIONS);
+    writeFileAtomic(this.filePath, `${JSON.stringify(this.data, null, JSON_INDENT)}\n`, FILE_MODE_PUBLIC_READ);
   }
 }

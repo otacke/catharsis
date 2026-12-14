@@ -3,14 +3,13 @@ import { closeSync, linkSync, openSync, readFileSync, unlinkSync, writeSync } fr
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { FILE_MODE_PUBLIC_READ } from './constants.js';
+
 /** @constant {string} PROJECT_ROOT Absolute path of the project root. */
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** @constant {string} ASSETS_LOCK Name of the lock that guards everything that modifies assets. */
 export const ASSETS_LOCK = 'assets';
-
-/** @constant {number} LOCK_FILE_PERMISSIONS File permissions for lock files. */
-const LOCK_FILE_PERMISSIONS = 0o644; // rw-r--r--
 
 /** @constant {number} MAX_ACQUIRE_ATTEMPTS Attempts to acquire a lock (second one only after removing a stale lock). */
 const MAX_ACQUIRE_ATTEMPTS = 2;
@@ -67,7 +66,7 @@ const createLockFile = (lockPath) => {
   // Write PID to temp file, then hard link it: lock always holds a complete PID, and link fails if it exists.
   const tempPath = `${lockPath}.${process.pid}.${crypto.randomUUID()}.tmp`;
 
-  const fd = openSync(tempPath, 'wx', LOCK_FILE_PERMISSIONS);
+  const fd = openSync(tempPath, 'wx', FILE_MODE_PUBLIC_READ);
   try {
     writeSync(fd, `${process.pid}\n`);
   }

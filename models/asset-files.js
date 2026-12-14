@@ -6,13 +6,11 @@ import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
+import { FILE_MODE_PUBLIC_READ, IMAGE_FILE_EXTENSIONS } from '../services/constants.js';
 import { assertPathInside, writeFileAtomic } from '../services/fs-utils.js';
 import { safeFetchBuffer } from '../services/safe-fetch.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 import { loadConfig, safeText } from '../services/utils.js';
-
-/** @constant {number} ASSET_FILE_PERMISSIONS File permissions for asset files. */
-const ASSET_FILE_PERMISSIONS = 0o644; // rw-r--r--
 
 /** @constant {RegExp} REGEXP_ASSET_NAME Allowed asset file base names (no path separators). */
 const REGEXP_ASSET_NAME = /^[A-Za-z0-9_.-]+$/;
@@ -50,7 +48,8 @@ const sniffImageExtension = (buffer) => {
     return buffer.length >= offset + bytes.length && bytes.every((byte, index) => buffer[offset + index] === byte);
   }));
 
-  return signature?.extension;
+  // Only types the server delivers below /files.
+  return IMAGE_FILE_EXTENSIONS.includes(signature?.extension) ? signature.extension : undefined;
 };
 
 export default class AssetFiles {
@@ -90,7 +89,7 @@ export default class AssetFiles {
       name = `${name}.${extension}`;
 
       const filePath = assertPathInside(this.basepath, path.join(this.basepath, name));
-      writeFileAtomic(filePath, buffer, ASSET_FILE_PERMISSIONS);
+      writeFileAtomic(filePath, buffer, FILE_MODE_PUBLIC_READ);
 
       const base = `${this.config.protocol}://${this.config.domain ?? this.config.hostname}`;
       const fileURL = `${base}/files/${name}`;

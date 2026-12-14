@@ -1,8 +1,6 @@
 import chalk from 'chalk';
 import Manifest from '../models/manifest.js';
-
-/** @constant {number} DEFAULT_TAB_SPACE Default tab space size for JSON output. */
-const DEFAULT_TAB_SPACE = 2;
+import { JSON_INDENT } from '../services/constants.js';
 
 export default class ManifestCmd {
 
@@ -35,7 +33,7 @@ export default class ManifestCmd {
       `Manifest entry for ${machineName}:`;
     console.log(chalk.blue(title));
 
-    let value = JSON.stringify(item, null, DEFAULT_TAB_SPACE);
+    let value = JSON.stringify(item, null, JSON_INDENT);
     if (value.startsWith('"') && value.endsWith('"')) {
       value = value.slice(1, -1); // Remove string quotes for better readability
     }

@@ -16,6 +16,12 @@ import { fileURLToPath } from 'url';
 import AdmZip from 'adm-zip';
 import chalk from 'chalk';
 
+import {
+  DIRECTORY_MODE_PRIVATE,
+  DIRECTORY_MODE_PUBLIC_READ,
+  FILE_MODE_PUBLIC_READ,
+  MEGABYTE,
+} from '../services/constants.js';
 import { assertPathInside, removeDirectorySync } from '../services/fs-utils.js';
 import LibraryOrigins, { ORIGIN_LOCAL } from './library-origins.js';
 import {
@@ -30,14 +36,11 @@ import {
 import { formatErrors, validate } from '../services/schema-utils.js';
 import { compareVersions, loadConfig, safeText } from '../services/utils.js';
 
-/** @constant {number} LIBRARY_FILE_PERMISSIONS File permissions for library files. */
-export const LIBRARY_FILE_PERMISSIONS = 0o644; // rw-r--r--
-
-/** @constant {number} LIBRARY_DIRECTORY_PERMISSIONS File permissions for library directories. */
-export const LIBRARY_DIRECTORY_PERMISSIONS = 0o755; // rwxr-xr-x
+/** @constant {number} JSON_FILE_MAX_MEGABYTES Maximum size of semantics.json, language and library.json files in MB. */
+const JSON_FILE_MAX_MEGABYTES = 2;
 
 /** @constant {number} JSON_FILE_MAX_BYTES Maximum size of semantics.json, language and library.json files. */
-const JSON_FILE_MAX_BYTES = 2 * 1024 * 1024; // eslint-disable-line no-magic-numbers
+const JSON_FILE_MAX_BYTES = JSON_FILE_MAX_MEGABYTES * MEGABYTE;
 
 /** @constant {number} JSON_MAX_DEPTH Maximum nesting depth of semantics.json, language and library.json files. */
 const JSON_MAX_DEPTH = 64;
@@ -53,9 +56,6 @@ const REGEXP_CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /** @constant {number} IMPORT_ERROR_MAX_LENGTH Maximum length of an import error message in logs. */
 const IMPORT_ERROR_MAX_LENGTH = 500;
-
-/** @constant {number} TEMP_DIRECTORY_PERMISSIONS File permissions for temporary directories. */
-export const TEMP_DIRECTORY_PERMISSIONS = 0o700; // rwx------
 
 /**
  * Create identity mapping for a library including machine name, folder name and version.
@@ -89,7 +89,7 @@ const getIdentityMapping = (folderPath) => {
 const createTempFolder = (basePath) => {
   const tempFolderName = `temp-${crypto.randomUUID()}`;
   const tempFolderPath = path.join(basePath, tempFolderName);
-  mkdirSync(tempFolderPath, { mode: TEMP_DIRECTORY_PERMISSIONS });
+  mkdirSync(tempFolderPath, { mode: DIRECTORY_MODE_PRIVATE });
   return tempFolderPath;
 };
 
@@ -220,14 +220,14 @@ const setPermissions = (itemPath) => {
   }
 
   if (stats.isDirectory()) {
-    chmodSync(itemPath, LIBRARY_DIRECTORY_PERMISSIONS);
+    chmodSync(itemPath, DIRECTORY_MODE_PUBLIC_READ);
     const items = readdirSync(itemPath);
     items.forEach((item) => {
       setPermissions(path.join(itemPath, item));
     });
   }
   else {
-    chmodSync(itemPath, LIBRARY_FILE_PERMISSIONS);
+    chmodSync(itemPath, FILE_MODE_PUBLIC_READ);
   }
 };
 

@@ -5,17 +5,18 @@ import { pipeline } from 'stream/promises';
 
 import { Agent, fetch } from 'undici';
 
+import {
+  FILE_MODE_PRIVATE,
+  HTTP_STATUS_FOUND,
+  HTTP_STATUS_MOVED_PERMANENTLY,
+  HTTP_STATUS_PERMANENT_REDIRECT,
+  HTTP_STATUS_SEE_OTHER,
+  HTTP_STATUS_TEMPORARY_REDIRECT,
+  MEGABYTE,
+} from './constants.js';
+
 /** @constant {number} MAX_REDIRECTS Maximum number of redirects to follow. */
 const MAX_REDIRECTS = 3;
-
-/** @constant {number} DOWNLOAD_FILE_PERMISSIONS File permissions for downloaded files. */
-const DOWNLOAD_FILE_PERMISSIONS = 0o600; // rw-------
-
-/** @constant {number} KILOBYTE Bytes in a kilobyte */
-const KILOBYTE = 1024;
-
-/** @constant {number} MEGABYTE Bytes in a megabyte */
-const MEGABYTE = KILOBYTE * KILOBYTE;
 
 /** @constant {number} DEFAULT_RESPONSE_MEGABYTES Megabytes to reserve for response body. */
 const DEFAULT_RESPONSE_MEGABYTES = 5;
@@ -25,21 +26,6 @@ const DEFAULT_MAX_BYTES = DEFAULT_RESPONSE_MEGABYTES * MEGABYTE;
 
 /** @constant {number} DEFAULT_TIMEOUT_MS Default overall timeout for a fetch, in milliseconds. */
 const DEFAULT_TIMEOUT_MS = 30000;
-
-/** @constant {number} HTTP 301: Moved Permanently. */
-const HTTP_STATUS_MOVED_PERMANENTLY = 301;
-
-/** @constant {number} HTTP 302: Found. */
-const HTTP_STATUS_FOUND = 302;
-
-/** @constant {number} HTTP 303: See Other. */
-const HTTP_STATUS_SEE_OTHER = 303;
-
-/** @constant {number} HTTP 307: Temporary Redirect. */
-const HTTP_STATUS_TEMPORARY_REDIRECT = 307;
-
-/** @constant {number} HTTP 308: Permanent Redirect. */
-const HTTP_STATUS_PERMANENT_REDIRECT = 308;
 
 /** @constant {number[]} HTTP status codes that indicate a redirect. */
 const REDIRECT_STATUS_CODES = [
@@ -194,7 +180,7 @@ const readBody = async (body, maxBytes) => {
  * @returns {Promise<void>} Resolves when the body has been written.
  */
 const writeBodyToFile = async (body, filePath, maxBytes) => {
-  await pipeline(body, createByteLimiter(maxBytes), createWriteStream(filePath, { mode: DOWNLOAD_FILE_PERMISSIONS }));
+  await pipeline(body, createByteLimiter(maxBytes), createWriteStream(filePath, { mode: FILE_MODE_PRIVATE }));
 };
 
 /**

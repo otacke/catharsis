@@ -6,12 +6,10 @@ import chalk from 'chalk';
 
 import Libraries from './libraries.js';
 import { isValidManifestEntry } from './manifest.js';
+import { FILE_MODE_PUBLIC_READ } from '../services/constants.js';
 import { assertPathInside, writeFileAtomic } from '../services/fs-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
 import { safeText } from '../services/utils.js';
-
-/** @constant {number} REGISTRY_FILE_PERMISSIONS File permissions for registry files. */
-const REGISTRY_FILE_PERMISSIONS = 0o644; // rw-r--r--
 
 export default class HubRegistry {
 
@@ -121,7 +119,7 @@ export default class HubRegistry {
     });
 
     try {
-      writeFileAtomic(this.filePath, JSON.stringify(this.data), REGISTRY_FILE_PERMISSIONS);
+      writeFileAtomic(this.filePath, JSON.stringify(this.data), FILE_MODE_PUBLIC_READ);
     }
     catch (error) {
       console.error(chalk.red(

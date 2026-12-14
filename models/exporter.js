@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import chalk from 'chalk';
 import AdmZip from 'adm-zip';
 
+import { DIRECTORY_MODE_PRIVATE, FILE_MODE_PUBLIC_READ } from '../services/constants.js';
 import { clearDirectorySync } from '../services/fs-utils.js';
 import {
   decomposeUberName,
@@ -14,12 +15,6 @@ import {
   matchesLibrary,
 } from '../services/h5p-utils.js';
 import Libraries from './libraries.js';
-
-/** @constant {number} EXPORT_FILE_PERMISSIONS File permissions for exported files. */
-export const EXPORT_FILE_PERMISSIONS = 0o644; // rw-r--r--
-
-/** @constant {number} TEMP_DIRECTORY_PERMISSIONS File permissions for temporary directories. */
-const TEMP_DIRECTORY_PERMISSIONS = 0o700; // rwx------
 
 export default class Exporter {
 
@@ -43,7 +38,7 @@ export default class Exporter {
     let dependencyUberNames = this.compileDependencies(machineName, libraries);
 
     const tempExportPath = path.join(this.tempPath, `temp-${crypto.randomUUID()}`);
-    mkdirSync(tempExportPath, { mode: TEMP_DIRECTORY_PERMISSIONS });
+    mkdirSync(tempExportPath, { mode: DIRECTORY_MODE_PRIVATE });
 
     dependencyUberNames
       .filter((dependencyUberName) => {
@@ -191,7 +186,7 @@ export default class Exporter {
         const zip = new AdmZip();
         this.addFolderToZip(folderPath, zip, folderPath);
         zip.writeZip(zipFilePath);
-        chmodSync(zipFilePath, EXPORT_FILE_PERMISSIONS);
+        chmodSync(zipFilePath, FILE_MODE_PUBLIC_READ);
         resolve();
       }
       catch (err) {

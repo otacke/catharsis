@@ -26,23 +26,25 @@ import {
   isValidMachineName,
   matchesLibrary,
 } from '../services/h5p-utils.js';
+import {
+  HTTP_STATUS_BAD_REQUEST,
+  HTTP_STATUS_FOUND,
+  HTTP_STATUS_INTERNAL_SERVER_ERROR,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_TOO_MANY_REQUESTS,
+  IMAGE_FILE_EXTENSIONS,
+} from '../services/constants.js';
 import { isUrl } from '../services/schema-utils.js';
 import { getLocalIPAddress, isValidUUID, loadConfig, safeText } from '../services/utils.js';
-
-/** @constant {number} HTTP_ERROR_BAD_REQUEST Error code for bad request. */
-const HTTP_ERROR_BAD_REQUEST = 400;
-
-/** @constant {number} HTTP_ERROR_NOT_FOUND Error code for file not found. */
-const HTTP_ERROR_NOT_FOUND = 404;
-
-/** @constant {number} HTTP_ERROR_INTERNAL_SERVER_ERROR Error code for internal server error. */
-const HTTP_ERROR_INTERNAL_SERVER_ERROR = 500;
 
 /** @constant {number} SHUTDOWN_TIMEOUT_MS Timeout for forced shutdown. */
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
 /** @constant {RegExp} REGEXP_ASSET_FILE Allowed file names below /files (image extension allowlist). */
-const REGEXP_ASSET_FILE = /^\/[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?\.(?:png|jpe?g|gif|webp)$/i;
+const REGEXP_ASSET_FILE = new RegExp(
+  `^/[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?\\.(?:${IMAGE_FILE_EXTENSIONS.join('|')})$`,
+  'i',
+);
 
 /** @constant {object} STATIC_OPTIONS Options for serving static files. */
 const STATIC_OPTIONS = { dotfiles: 'deny', index: false, redirect: false, fallthrough: false };
@@ -167,6 +169,7 @@ class H5PServer {
       windowMs: this.config.rateLimitWindowMS,
       max: this.config.rateLimitMaxRequests,
       message: { error: 'Too many requests from this IP, please try again later.' },
+      statusCode: HTTP_STATUS_TOO_MANY_REQUESTS,
       standardHeaders: true,
       legacyHeaders: false,
     });
@@ -187,25 +190,25 @@ class H5PServer {
     this.app.get('/libraries/:folder/icon.svg', (req, res) => {
       const { folder } = req.params;
       if (!isValidLibraryFolderName(folder)) {
-        return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+        return res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'File not found' });
       }
 
       res.sendFile('icon.svg', { root: path.join(librariesPath, folder), dotfiles: 'deny' }, (error) => {
         if (error && !res.headersSent) {
-          res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+          res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'File not found' });
         }
       });
     });
 
     this.app.use('/libraries', (req, res) => {
-      res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+      res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'File not found' });
     });
 
     this.app.use(
       '/files',
       (req, res, next) => {
         if (!REGEXP_ASSET_FILE.test(req.path)) {
-          return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'File not found' });
+          return res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'File not found' });
         }
         next();
       },
@@ -215,8 +218,8 @@ class H5PServer {
         if (res.headersSent) {
           return next(err);
         }
-        const status = err.status ?? err.statusCode ?? HTTP_ERROR_NOT_FOUND;
-        res.status(status).json({ error: status === HTTP_ERROR_NOT_FOUND ? 'File not found' : 'Invalid request' });
+        const status = err.status ?? err.statusCode ?? HTTP_STATUS_NOT_FOUND;
+        res.status(status).json({ error: status === HTTP_STATUS_NOT_FOUND ? 'File not found' : 'Invalid request' });
       },
     );
   }
@@ -237,6 +240,7 @@ class H5PServer {
         windowMs: this.config.rateLimitWindowMS,
         max: this.config.downloadRateLimitMaxRequests,
         message: { error: 'Too many download requests from this IP, please try again later.' },
+        statusCode: HTTP_STATUS_TOO_MANY_REQUESTS,
         standardHeaders: true,
         legacyHeaders: false,
       });
@@ -254,12 +258,12 @@ class H5PServer {
    */
   setupErrorHandlers() {
     this.app.use((req, res) => {
-      res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'Not found' });
+      res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'Not found' });
     });
 
     this.app.use((err, req, res, next) => {
       if (err instanceof multer.MulterError) {
-        return res.status(HTTP_ERROR_BAD_REQUEST).json({});
+        return res.status(HTTP_STATUS_BAD_REQUEST).json({});
       }
 
       console.error(chalk.red('Unhandled error:'), err);
@@ -268,7 +272,7 @@ class H5PServer {
         return next(err);
       }
 
-      res.status(HTTP_ERROR_INTERNAL_SERVER_ERROR).json({ error: 'Internal server error' });
+      res.status(HTTP_STATUS_INTERNAL_SERVER_ERROR).json({ error: 'Internal server error' });
     });
   }
 
@@ -318,13 +322,13 @@ class H5PServer {
     const uuid = req.body?.uuid;
 
     if (uuid === undefined) {
-      return res.status(HTTP_ERROR_BAD_REQUEST).json({
+      return res.status(HTTP_STATUS_BAD_REQUEST).json({
         error: 'Missing "uuid" field. Send it form-encoded or as a query parameter.',
       });
     }
 
     if (!isValidUUID(uuid)) {
-      return res.status(HTTP_ERROR_BAD_REQUEST).json({
+      return res.status(HTTP_STATUS_BAD_REQUEST).json({
         error: 'Invalid UUID. Expected 8-4-4-4-12 hexadecimal digits, e.g. 550e8400-e29b-41d4-a716-446655440000.',
       });
     }
@@ -340,14 +344,14 @@ class H5PServer {
    */
   handleGetContentType(req, res) {
     if (!req.params?.machineName || !isValidMachineName(req.params.machineName)) {
-      return res.status(HTTP_ERROR_BAD_REQUEST).json({ error: 'Invalid machine name' });
+      return res.status(HTTP_STATUS_BAD_REQUEST).json({ error: 'Invalid machine name' });
     }
 
     const { machineName } = req.params;
     const manifest = new Manifest();
     const entry = manifest.getEntry(machineName);
     if (entry?.referToOrigin && this.isRedirectableOrigin(entry.origin)) {
-      return res.redirect(`${entry.origin}/${machineName}`);
+      return res.redirect(HTTP_STATUS_FOUND, `${entry.origin}/${machineName}`);
     }
 
     const exportsPath = path.join(this.dirname, '..', 'assets', 'exports');
@@ -355,7 +359,7 @@ class H5PServer {
 
     const exportFile = exportFiles.find((file) => isValidLibraryFileName(file) && matchesLibrary(file, machineName));
     if (!exportFile) {
-      return res.status(HTTP_ERROR_NOT_FOUND).json({ error: 'Export not found' });
+      return res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'Export not found' });
     }
 
     let resolvedPath;
@@ -363,7 +367,7 @@ class H5PServer {
       resolvedPath = assertPathInside(exportsPath, path.join(exportsPath, exportFile));
     }
     catch {
-      return res.status(HTTP_ERROR_BAD_REQUEST).json({ error: 'Invalid file path' });
+      return res.status(HTTP_STATUS_BAD_REQUEST).json({ error: 'Invalid file path' });
     }
 
     res.download(resolvedPath);

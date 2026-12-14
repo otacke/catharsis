@@ -4,13 +4,11 @@ import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
+import { JSON_INDENT } from '../services/constants.js';
 import { writeFileAtomic } from '../services/fs-utils.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 import { formatErrors, validate } from '../services/schema-utils.js';
 import { compareVersions, loadConfig, safeText } from '../services/utils.js';
-
-/** @constant {number} JSON_INDENTATION Intentation for json file. */
-const JSON_INDENTATION = 2;
 
 /**
  * @constant {string[]} WANTED_MANIFEST_PROPERTIES Properties that are wanted for manifest.
@@ -212,7 +210,7 @@ export default class Manifest {
     this.data = sanitize(this.data);
 
     try {
-      writeFileAtomic(this.filePath, JSON.stringify(this.data, null, JSON_INDENTATION));
+      writeFileAtomic(this.filePath, JSON.stringify(this.data, null, JSON_INDENT));
     }
     catch (error) {
       console.error(chalk.red(

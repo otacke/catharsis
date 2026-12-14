@@ -17,8 +17,8 @@ import {
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-/** @constant {number} DEFAULT_FILE_MODE Default mode for new files (umask applies), same as fs.writeFileSync. */
-const DEFAULT_FILE_MODE = 0o666;
+import { FILE_MODE_DEFAULT } from './constants.js';
+
 
 /**
  * Write a file atomically, so readers never see a partially written file.
@@ -32,7 +32,7 @@ export const writeFileAtomic = (filePath, data, mode) => {
 
   let fd;
   try {
-    fd = openSync(tempPath, 'wx', mode ?? DEFAULT_FILE_MODE);
+    fd = openSync(tempPath, 'wx', mode ?? FILE_MODE_DEFAULT);
     if (mode !== undefined) {
       fchmodSync(fd, mode);
     }
