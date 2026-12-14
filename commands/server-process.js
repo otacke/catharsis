@@ -85,7 +85,12 @@ class H5PServer {
       console.log(chalk.blue(`Scheduling mirroring for ${mirror.url}`));
 
       const cronJob = cron.schedule(mirror.cron, () => {
-        this.queueMirrorRun(mirror);
+        try {
+          this.queueMirrorRun(mirror);
+        }
+        catch (error) {
+          console.error(chalk.red(`Error mirroring ${mirror.url}:`), error);
+        }
       });
 
       this.cronJobs.push(cronJob);
@@ -369,6 +374,19 @@ class H5PServer {
   }
 
   /**
+   * Log stray errors instead of letting them terminate the process.
+   */
+  setupProcessHandlers() {
+    process.on('unhandledRejection', (reason) => {
+      console.error(chalk.red('Unhandled promise rejection:'), reason);
+    });
+
+    process.on('uncaughtException', (error) => {
+      console.error(chalk.red('Uncaught exception:'), error);
+    });
+  }
+
+  /**
    * Gracefully shut down the server
    */
   shutdown() {
@@ -404,6 +422,7 @@ class H5PServer {
    * Start the server
    */
   start() {
+    this.setupProcessHandlers();
     this.startCronJobs();
 
     this.setupMiddleware();
