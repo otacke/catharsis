@@ -115,7 +115,10 @@ class H5PServer {
       .then(async () => {
         const lock = await withLock(ASSETS_LOCK, async () => {
           const uberNamesUpdated = await this.mirror.mirror(mirror.url, mirror.referToOrigin ?? false);
-          await updateServedData(uberNamesUpdated);
+          // null means the mirror could not be fetched; keep the currently served data instead of rebuilding it.
+          if (uberNamesUpdated !== null) {
+            await updateServedData(uberNamesUpdated);
+          }
         });
 
         if (!lock.acquired) {

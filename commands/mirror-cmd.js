@@ -27,7 +27,7 @@ export default class MirrorCmd {
    * Mirror content types from a remote URL. Does not automaticy update the Hub registry and exports!
    * @param {string} url URL to mirror content types from.
    * @param {boolean} referToOrigin If true, does not copy assets locally.
-   * @returns {Promise<string[]>} List of uberNames of updated content types.
+   * @returns {Promise<string[]|null>} Updated uberNames, or null if the mirror could not be fetched.
    */
   async mirror(url, referToOrigin = false) {
     // Instances may be long-lived (server cron), so re-read state that other processes may have changed meanwhile.
@@ -36,13 +36,13 @@ export default class MirrorCmd {
 
     if (!isURL(url)) {
       console.error(chalk.red('Invalid URL for mirroring'));
-      return [];
+      return null;
     }
 
     console.log(chalk.blue(`Mirroring content types from ${url}`));
     const contentTypes = await this.fetchContentTypes(url, referToOrigin);
     if (!contentTypes) {
-      return [];
+      return null;
     }
 
     // Sequentially: items may share dependencies and all of them modify manifest.json and assets/libraries.
