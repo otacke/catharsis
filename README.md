@@ -69,8 +69,11 @@ The one property that you __must__ set in the configuration is `domain`. It's re
 | mirrors[].url              | string   | URL to endpoint to mirror hub cache from                                        | required     |
 | mirrors[].cron             | string   | schedule for mirroring in [crontab syntax](https://linux.die.net/man/5/crontab) | required     |
 | mirrors[].referToOrigin    | boolean  | If `true`, redirect request for content type to original server                 | optional     |
+| mirrors[].allowInsecure    | boolean  | If `true`, allow this mirror's URL to use `http` instead of `https`. Discouraged. _Default: false_ | optional     |
+| trustProxy                 | string/boolean/number | Express `trust proxy` setting; use `"loopback"` behind a local reverse proxy. _Default: "loopback"_ | optional     |
 | rateLimitWindowMS          | number   | Time in ms for rate limit window for an IP, _Default: 360000_                   | optional     |
 | rateLimitMaxRequests       | number   | Maximum number of allowed requests per window and per IP. _Default: 250_        | optional     |
+| downloadRateLimitMaxRequests | number | Maximum number of allowed package download requests per window and per IP. Stricter limiter for the download route. | optional     |
 
 ##### Example
 An example that forces Catharsis to listen on the IP address `0.0.0.0`, to use the domain "catharsis.your-domain.com", and to mirror H5P Groups's content types from their H5P Content Type Hub server every six hours, and to redirect requests to the content types to the original server would look like this:
@@ -82,7 +85,7 @@ An example that forces Catharsis to listen on the IP address `0.0.0.0`, to use t
   "mirrors": [
     {
       "url": "https://api.h5p.org/v1/content-types",
-      "cron": "0 0,6,12,18 * * *"
+      "cron": "0 0,6,12,18 * * *",
       "referToOrigin": true
     }
   ]
@@ -234,6 +237,15 @@ TODO
 
 #### Drupal
 TODO
+
+## Security
+Catharsis is a public-facing server, so please harden it before exposing it to the internet:
+
+- **Terminate TLS at the reverse proxy.** The example vhosts above listen on plain HTTP port 80. Put Catharsis behind Apache or nginx and serve it over HTTPS (e.g. with [certbot](https://certbot.eff.org/) / Let's Encrypt), and send an HSTS header at the proxy so clients stick to HTTPS.
+- **Run as an unprivileged user** that owns only the Catharsis project directory, so a compromised server process cannot touch the rest of the system.
+- **Set `NODE_ENV=production`.** The supervisord example above does this. It stops Express from sending stack traces (with absolute file paths) to clients on errors.
+- **Set `trustProxy`** to `"loopback"` (the default) when running behind a local reverse proxy, so rate limiting keys on the real client IP instead of `127.0.0.1`. Set it to `false` when Catharsis is exposed directly. See the [Express trust proxy docs](https://expressjs.com/en/guide/behind-proxies.html) for other setups.
+- **Mirror endpoints must use `https`.** Catharsis rejects mirror URLs that are not `https` unless you explicitly set `allowInsecure: true` for that mirror, which is strongly discouraged: over plain HTTP, a network attacker can feed Catharsis arbitrary data.
 
 ## Commands
 You interact with the server via different commands. The following descriptions assume that you're inside the catharsis directory. You'd run the catharsis.js script with Node.js and pass a command and/or subcommannds and/or arguments
