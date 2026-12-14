@@ -1,4 +1,5 @@
-import { chmodSync, cpSync, lstatSync, readdirSync, unlinkSync } from 'fs';
+import crypto from 'crypto';
+import { chmodSync, cpSync, lstatSync, mkdirSync, readdirSync, unlinkSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -12,11 +13,13 @@ import {
   isValidLibraryFileName,
   matchesLibrary,
 } from '../services/h5p-utils.js';
-import { createUUID } from '../services/utils.js';
 import Libraries from './libraries.js';
 
 /** @constant {number} EXPORT_FILE_PERMISSIONS File permissions for exported files. */
 export const EXPORT_FILE_PERMISSIONS = 0o644; // rw-r--r--
+
+/** @constant {number} TEMP_DIRECTORY_PERMISSIONS File permissions for temporary directories. */
+const TEMP_DIRECTORY_PERMISSIONS = 0o700; // rwx------
 
 export default class Exporter {
 
@@ -39,8 +42,8 @@ export default class Exporter {
   async createExport(machineName, libraries) {
     let dependencyUberNames = this.compileDependencies(machineName, libraries);
 
-    const tmpExportDir = createUUID();
-    const tempExportPath = path.join(this.tempPath, tmpExportDir);
+    const tempExportPath = path.join(this.tempPath, `temp-${crypto.randomUUID()}`);
+    mkdirSync(tempExportPath, { mode: TEMP_DIRECTORY_PERMISSIONS });
 
     dependencyUberNames
       .filter((dependencyUberName) => {
