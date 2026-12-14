@@ -6,7 +6,7 @@ import { safeFetchBuffer, safeFetchToFile } from './safe-fetch.js';
  * Fetch list of available content types from the specified URL.
  * @param {string} url URL to fetch the content types list from.
  * @param {object} [settings] Fetch settings (allowedHosts, protocols, allowPrivateNetworks, maxBytes, timeoutMS).
- * @returns {Promise<object[]|string>} JSON object containing content types, or an error message.
+ * @returns {Promise<{ ok: true, data: object[] }|{ ok: false, error: string }>} Content types, or an error message.
  */
 export const fetchContentTypeCache = async (url, settings = {}) => {
   const uuid = crypto.randomUUID();
@@ -17,10 +17,14 @@ export const fetchContentTypeCache = async (url, settings = {}) => {
   try {
     const buffer = await safeFetchBuffer(url, { method: 'POST', body: formData, ...settings });
     const data = JSON.parse(buffer.toString('utf8'));
-    return data.contentTypes;
+    if (!Array.isArray(data?.contentTypes)) {
+      return { ok: false, error: 'Error fetching content types: Response does not contain a list of content types' };
+    }
+
+    return { ok: true, data: data.contentTypes };
   }
   catch (error) {
-    return `Error fetching content types: ${error.message}`;
+    return { ok: false, error: `Error fetching content types: ${error.message}` };
   }
 };
 

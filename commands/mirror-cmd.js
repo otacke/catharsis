@@ -78,10 +78,16 @@ export default class MirrorCmd {
     // Sequentially: items may share dependencies and all of them modify manifest.json and assets/libraries.
     const uberNamesUpdated = [];
     for (const item of contentTypes) {
-      // eslint-disable-next-line no-await-in-loop
-      const uberName = await this.processContentType(item, url, settings);
-      if (uberName !== undefined) {
-        uberNamesUpdated.push(uberName);
+      // One broken item must not stop the whole run.
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const uberName = await this.processContentType(item, url, settings);
+        if (uberName !== undefined) {
+          uberNamesUpdated.push(uberName);
+        }
+      }
+      catch (error) {
+        console.error(chalk.red(`Error: Skipping content type ${item.id}: ${error.message}`));
       }
     }
 
@@ -101,27 +107,22 @@ export default class MirrorCmd {
    * @param {string} url URL to fetch content types from.
    * @param {boolean} referToOrigin If true, does not copy assets locally.
    * @param {object} settings Mirror security settings.
-   * @returns {Promise<object[]>} List of content types.
+   * @returns {Promise<object[]|null>} List of valid content types, or null if the list could not be fetched.
    */
   async fetchContentTypes(url, referToOrigin, settings) {
-    let contentTypes = await fetchContentTypeCache(url, {
+    const result = await fetchContentTypeCache(url, {
       allowedHosts: settings.allowedHosts,
       protocols: settings.protocols,
       allowPrivateNetworks: settings.allowPrivateNetworks,
       maxBytes: settings.limits.registryMaxBytes,
       timeoutMS: settings.limits.registryTimeoutMS,
     });
-    if (typeof contentTypes === 'string') {
-      console.error(chalk.red(contentTypes));
+    if (!result.ok) {
+      console.error(chalk.red(result.error));
       return null;
     }
 
-    if (!Array.isArray(contentTypes)) {
-      console.error(chalk.red('Error: Mirror did not send a list of content types'));
-      return null;
-    }
-
-    return contentTypes
+    return result.data
       .filter((item, index) => {
         if (item === null || typeof item !== 'object' || Array.isArray(item)) {
           console.warn(chalk.yellow(`Warning: Skipping content type #${index}: not an object`));
