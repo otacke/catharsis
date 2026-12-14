@@ -1,24 +1,22 @@
 import crypto from 'crypto';
 
+import { safeFetchBuffer, safeFetchToFile } from './safe-fetch.js';
+
 /**
- * Fetch list of availablke content types from the specified URL.
+ * Fetch list of available content types from the specified URL.
  * @param {string} url URL to fetch the content types list from.
- * @returns {Promise<JSON|string>} - JSON object containing content types or an error message.
+ * @param {object} [settings] Fetch settings (allowedHosts, protocols, allowPrivateNetworks, maxBytes, timeoutMS).
+ * @returns {Promise<object[]|string>} JSON object containing content types, or an error message.
  */
-export const fetchContentTypeCache = async (url) => {
+export const fetchContentTypeCache = async (url, settings = {}) => {
   const uuid = crypto.randomUUID();
 
   const formData = new FormData();
   formData.append('uuid', uuid);
 
   try {
-    const response = await fetch(url, { method: 'POST', body: formData });
-
-    if (!response.ok) {
-      return `Error: HTTP status ${response.status}`;
-    }
-
-    const data = await response.json();
+    const buffer = await safeFetchBuffer(url, { method: 'POST', body: formData, ...settings });
+    const data = JSON.parse(buffer.toString('utf8'));
     return data.contentTypes;
   }
   catch (error) {
@@ -27,20 +25,16 @@ export const fetchContentTypeCache = async (url) => {
 };
 
 /**
- * Fetch H5P content type from specified URL.
+ * Fetch H5P content type from specified URL and stream it to a file.
  * @async
  * @param {string} url URL to fetch the content type from.
- * @returns {Promise<Blob|string>} Content type blob or an error message.
+ * @param {string} filePath Path of the file to write the package to.
+ * @param {object} [settings] Fetch settings (allowedHosts, protocols, allowPrivateNetworks, maxBytes, timeoutMS).
+ * @returns {Promise<string|undefined>} Undefined on success, or an error message.
  */
-export const fetchH5PContentType = async (url) => {
+export const fetchH5PContentType = async (url, filePath, settings = {}) => {
   try {
-    const response = await fetch(url, { method: 'POST' });
-
-    if (!response.ok) {
-      return `Error: HTTP status ${response.status}`;
-    }
-
-    return await response.blob();
+    await safeFetchToFile(url, filePath, { method: 'POST', ...settings });
   }
   catch (error) {
     return `Error downloading content type: ${error.message}`;

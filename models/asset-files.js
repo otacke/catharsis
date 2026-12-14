@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
+import { safeFetchBuffer } from '../services/safe-fetch.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 import { loadConfig } from '../services/utils.js';
 
@@ -64,20 +65,14 @@ export default class AssetFiles {
    * Add file from URL to files directory.
    * @param {string} url URL of file to be added.
    * @param {string} [name] Name of file to be saved. If not provided, random UUID will be used.
-   * @returns {Promise<string|undefined>} Name of file saved in files directory or undefined if file could not be added.
+   * @param {object} [fetchSettings] Fetch settings for safe-fetch.
+   * @returns {Promise<string|undefined>} Name of the saved file, or undefined on failure.
    */
-  async addFromURL(url, name = crypto.randomUUID()) {
+  async addFromURL(url, name = crypto.randomUUID(), fetchSettings = {}) {
     try {
-      const response = await fetch(url);
-      if (!response.ok) {
-        console.error(chalk.red('Error: Unable to fetch file from URL'));
-        return;
-      }
+      const buffer = await safeFetchBuffer(url, fetchSettings);
 
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-
-      const extension = getExtensionFromURL(url, response.headers.get('content-type'));
+      const extension = getExtensionFromURL(url);
       if (extension) {
         name = `${name}.${extension}`;
       }

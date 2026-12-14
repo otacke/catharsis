@@ -7,8 +7,6 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
-  unlinkSync,
-  writeFileSync,
 } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -17,7 +15,7 @@ import AdmZip from 'adm-zip';
 
 import { removeDirectorySync } from '../services/fs-utils.js';
 import { getLibraryFolderNames, readLibraryJson } from '../services/h5p-utils.js';
-import { compareVersions, isNewerPatchVersion } from '../services/utils.js';
+import { compareVersions, isNewerPatchVersion, loadConfig } from '../services/utils.js';
 
 /** @constant {number} LIBRARY_FILE_PERMISSIONS File permissions for library files. */
 export const LIBRARY_FILE_PERMISSIONS = 0o644; // rw-r--r--
@@ -64,25 +62,16 @@ const createTempFolder = (basePath) => {
 };
 
 /**
- * Write a Blob to a file.
- * @param {Blob} blob The Blob to write.
- * @param {Promise<string>} filePath The path of the file to write to.
- */
-const writeBlobToFile = async (blob, filePath) => {
-  const arrayBuffer = await blob.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  writeFileSync(filePath, buffer);
-};
-
-/**
  * Extract a ZIP file to a specified directory.
  * @param {string} zipFilePath The path of the ZIP file to extract.
  * @param {string} extractTo The directory to extract the contents to.
+ * @param {object} limits Resource limits from the config (zipMax* keys).
  */
-const extractZip = (zipFilePath, extractTo) => {
+const extractZip = (zipFilePath, extractTo, limits) => {
   const zip = new AdmZip(zipFilePath);
 
   validateZipEntries(zip, extractTo);
+  validateZipLimits(zip, limits);
   zip.extractAllTo(extractTo, true);
 
   setPermissions(extractTo);
@@ -102,6 +91,43 @@ const validateZipEntries = (zip, extractTo) => {
     const entryPath = path.resolve(extractTo, entry.entryName);
     if (!entryPath.startsWith(extractToReal + path.sep) && entryPath !== extractToReal) {
       throw new Error(`Path traversal detected in ZIP: ${entry.entryName}`);
+    }
+  }
+};
+
+/**
+ * Validate ZIP archive entries against the configured resource limits (entry count, sizes, compression ratio).
+ * @param {AdmZip} zip The AdmZip instance.
+ * @param {object} limits The configured limits (zipMaxEntries, zipMaxTotalBytes, zipMaxFileBytes, zipMaxRatio).
+ * @throws {Error} If a limit is exceeded.
+ */
+const validateZipLimits = (zip, limits) => {
+  const entries = zip.getEntries();
+  let totalUncompressed = 0;
+
+  if (entries.length > limits.zipMaxEntries) {
+    throw new Error(`ZIP has ${entries.length} entries, exceeding the limit of ${limits.zipMaxEntries}`);
+  }
+
+  for (const entry of entries) {
+    const uncompressedSize = entry.header.size;
+    const compressedSize = entry.header.compressedSize;
+
+    if (uncompressedSize > limits.zipMaxFileBytes) {
+      throw new Error(
+        `ZIP entry "${entry.entryName}" is ${uncompressedSize} bytes uncompressed, ` +
+        `exceeding the limit of ${limits.zipMaxFileBytes}`,
+      );
+    }
+
+    // A compressedSize of 0 means stored (no compression); skip the ratio check for those.
+    if (compressedSize > 0 && uncompressedSize / compressedSize > limits.zipMaxRatio) {
+      throw new Error(`ZIP entry "${entry.entryName}" has a compression ratio above ${limits.zipMaxRatio}`);
+    }
+
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > limits.zipMaxTotalBytes) {
+      throw new Error(`ZIP total uncompressed size exceeds the limit of ${limits.zipMaxTotalBytes}`);
     }
   }
 };
@@ -204,15 +230,16 @@ export default class Importer {
     const dirname = path.dirname(fileURLToPath(import.meta.url));
     this.tempPath = path.join(dirname, '..', ...tempPath.split('/'));
     this.librariesPath = path.join(dirname, '..', ...libraryPath.split('/'));
+    this.config = loadConfig();
   }
 
   /**
-   * Import a Blob containing H5P content type and update the local libraries.
-   * @param {Blob|string} input The Blob containing the H5P content type.
+   * Import an H5P content type file and update the local libraries.
+   * @param {string} input Path of the H5P content type file.
    * @returns {Promise<boolean>} True if the import was successful, false otherwise.
    */
   async import(input) {
-    if (typeof input !== 'string' && !(input instanceof Blob)) {
+    if (typeof input !== 'string') {
       return false;
     }
 
@@ -220,23 +247,11 @@ export default class Importer {
     try {
       tempFolderPath = createTempFolder(this.tempPath);
 
-      let zipFilePath;
-      if (typeof input === 'string') {
-        // Copy validated file to temp directory to prevent TOCTOU
-        const copiedZipPath = path.join(tempFolderPath, 'uploaded.zip');
-        copyFileSync(input, copiedZipPath);
-        zipFilePath = copiedZipPath;
-      }
-      else {
-        zipFilePath = path.join(tempFolderPath, 'temp.zip');
-        await writeBlobToFile(input, zipFilePath);
-      }
+      // Copy validated file to temp directory to prevent TOCTOU
+      const zipFilePath = path.join(tempFolderPath, 'uploaded.zip');
+      copyFileSync(input, zipFilePath);
 
-      extractZip(zipFilePath, tempFolderPath);
-
-      if (typeof input !== 'string') {
-        unlinkSync(zipFilePath);
-      }
+      extractZip(zipFilePath, tempFolderPath, this.config.limits);
 
       const newIdentityMapping = getIdentityMapping(tempFolderPath);
       const localIdentityMapping = getIdentityMapping(this.librariesPath);

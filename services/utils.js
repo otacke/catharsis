@@ -137,6 +137,31 @@ const validateMirrors = (mirrors) => {
 };
 
 /**
+ * Resolve the security-relevant settings for mirroring from a mirror URL.
+ * @param {string} url Mirror URL (the configured endpoint, not a derived package/screenshot URL).
+ * @param {object} [config] Configuration object (with mirrors); loaded from file if not given.
+ * @returns {object} Settings: { allowedHosts, protocols, allowPrivateNetworks, limits }.
+ */
+export const getMirrorSettings = (url, config) => {
+  const loadedConfig = config ?? loadConfig();
+  const mirrors = loadedConfig.mirrors ?? [];
+  const limits = loadedConfig.limits ?? {};
+
+  const entry = mirrors.find((mirror) => mirror.url === url);
+
+  const mirrorHost = new URL(url).hostname;
+  const allowedHosts = entry ? [mirrorHost, ...(entry.assetHosts ?? [])] : [mirrorHost];
+  const protocols = entry?.allowInsecure ? ['http', 'https'] : ['https'];
+
+  return {
+    allowedHosts,
+    protocols,
+    allowPrivateNetworks: entry?.allowPrivateNetworks ?? false,
+    limits,
+  };
+};
+
+/**
  * Load and validate configuration from file, or return defaults.
  * @param {object} defaults Default configuration values
  * @param {number} defaults.port Default port to use

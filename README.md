@@ -70,10 +70,31 @@ The one property that you __must__ set in the configuration is `domain`. It's re
 | mirrors[].cron             | string   | schedule for mirroring in [crontab syntax](https://linux.die.net/man/5/crontab) | required     |
 | mirrors[].referToOrigin    | boolean  | If `true`, redirect request for content type to original server                 | optional     |
 | mirrors[].allowInsecure    | boolean  | If `true`, allow this mirror's URL to use `http` instead of `https`. Discouraged. _Default: false_ | optional     |
+| mirrors[].allowPrivateNetworks | boolean | If `true`, allow this mirror (and its asset hosts) to resolve to private/internal IP addresses, e.g. for an intranet mirror. _Default: false_ | optional     |
+| mirrors[].assetHosts       | string[] | Additional exact hostnames that may serve screenshots for this mirror. Without them, only the mirror's own host is allowed. _Default: []_ | optional     |
+| limits                     | object   | Size and time limits for mirroring, see below                                   | optional     |
 | trustProxy                 | string/boolean/number | Express `trust proxy` setting; use `"loopback"` behind a local reverse proxy. _Default: "loopback"_ | optional     |
 | rateLimitWindowMS          | number   | Time in ms for rate limit window for an IP, _Default: 360000_                   | optional     |
 | rateLimitMaxRequests       | number   | Maximum number of allowed requests per window and per IP. _Default: 250_        | optional     |
 | downloadRateLimitMaxRequests | number | Maximum number of allowed package download requests per window and per IP. Stricter limiter for the download route. | optional     |
+
+##### Limits
+Catharsis only fetches mirror data via `https` (unless `allowInsecure` is set) and never from loopback, private, link-local or other non-public IP addresses (unless `allowPrivateNetworks` is set). Redirects are followed at most three times, and every hop must again point to the mirror's host or one of its `assetHosts`. Screenshots from hosts that are not allowed are not copied.
+
+The `limits` object can override these defaults:
+
+| Key               | Default             | Purpose                                                   |
+| ----------------- | ------------------- | --------------------------------------------------------- |
+| registryMaxBytes  | 5242880 (5 MB)      | Maximum size of a mirror's content type list              |
+| registryTimeoutMS | 30000 (30 s)        | Timeout for fetching a mirror's content type list         |
+| packageMaxBytes   | 209715200 (200 MB)  | Maximum size of a downloaded content type package         |
+| packageTimeoutMS  | 300000 (300 s)      | Timeout for downloading a content type package            |
+| assetMaxBytes     | 10485760 (10 MB)    | Maximum size of a downloaded screenshot                   |
+| assetTimeoutMS    | 60000 (60 s)        | Timeout for downloading a screenshot                      |
+| zipMaxEntries     | 10000               | Maximum number of entries in a package                    |
+| zipMaxTotalBytes  | 524288000 (500 MB)  | Maximum total uncompressed size of a package              |
+| zipMaxFileBytes   | 52428800 (50 MB)    | Maximum uncompressed size of a single file in a package   |
+| zipMaxRatio       | 100                 | Maximum compression ratio of a single file in a package   |
 
 ##### Example
 An example that forces Catharsis to listen on the IP address `0.0.0.0`, to use the domain "catharsis.your-domain.com", and to mirror H5P Groups's content types from their H5P Content Type Hub server every six hours, and to redirect requests to the content types to the original server would look like this:

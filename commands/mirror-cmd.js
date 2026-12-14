@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'fs';
+import path from 'path';
+
 import chalk from 'chalk';
 import isURL from 'validator/lib/isURL.js';
 
@@ -8,7 +11,7 @@ import Libraries from '../models/libraries.js';
 import Manifest from '../models/manifest.js';
 import { cleanUpTempFiles } from '../services/fs-utils.js';
 import { fetchContentTypeCache, fetchH5PContentType } from '../services/h5p-content-type-hub-utils.js';
-import { compareVersions } from '../services/utils.js';
+import { compareVersions, getMirrorSettings, loadConfig } from '../services/utils.js';
 import { decomposeUberName } from '../services/h5p-utils.js';
 
 export default class MirrorCmd {
@@ -17,6 +20,7 @@ export default class MirrorCmd {
    * @class
    */
   constructor() {
+    this.config = loadConfig();
     this.libraries = new Libraries();
     this.importer = new Importer();
     this.assetFiles = new AssetFiles();
@@ -40,7 +44,8 @@ export default class MirrorCmd {
     }
 
     console.log(chalk.blue(`Mirroring content types from ${url}`));
-    const contentTypes = await this.fetchContentTypes(url, referToOrigin);
+    const settings = getMirrorSettings(url, this.config);
+    const contentTypes = await this.fetchContentTypes(url, referToOrigin, settings);
     if (!contentTypes) {
       return null;
     }
@@ -49,7 +54,7 @@ export default class MirrorCmd {
     const uberNamesUpdated = [];
     for (const item of contentTypes) {
       // eslint-disable-next-line no-await-in-loop
-      const uberName = await this.processContentType(item, url);
+      const uberName = await this.processContentType(item, url, settings);
       if (uberName !== undefined) {
         uberNamesUpdated.push(uberName);
       }
@@ -70,10 +75,17 @@ export default class MirrorCmd {
    * Fetch content types from the remote URL.
    * @param {string} url URL to fetch content types from.
    * @param {boolean} referToOrigin If true, does not copy assets locally.
+   * @param {object} settings Mirror security settings.
    * @returns {Promise<object[]>} List of content types.
    */
-  async fetchContentTypes(url, referToOrigin) {
-    let contentTypes = await fetchContentTypeCache(url);
+  async fetchContentTypes(url, referToOrigin, settings) {
+    let contentTypes = await fetchContentTypeCache(url, {
+      allowedHosts: settings.allowedHosts,
+      protocols: settings.protocols,
+      allowPrivateNetworks: settings.allowPrivateNetworks,
+      maxBytes: settings.limits.registryMaxBytes,
+      timeoutMS: settings.limits.registryTimeoutMS,
+    });
     if (typeof contentTypes === 'string') {
       console.error(chalk.red(contentTypes));
       return null;
@@ -94,9 +106,10 @@ export default class MirrorCmd {
    * Process a single content type.
    * @param {object} item Content type item.
    * @param {string} url URL to mirror content types from.
+   * @param {object} settings Mirror security settings.
    * @returns {Promise<string|undefined>} Uber name of the updated content type or undefined if not updated.
    */
-  async processContentType(item, url) {
+  async processContentType(item, url, settings) {
     const remoteVersion = `${item.version.major}.${item.version.minor}.${item.version.patch}`;
     const localVersions = this.libraries
       .getList({ filter: { machineName: item.id } })
@@ -116,13 +129,13 @@ export default class MirrorCmd {
     const remoteVersionIsNewer = localVersions.length === 0 ||
       localVersions.every((localVersion) => compareVersions(remoteVersion, localVersion) > 0);
     if (!remoteVersionIsNewer) {
-      await this.updateLocalMetadata(item);
+      await this.updateLocalMetadata(item, settings);
       return;
     }
 
-    const importWasSuccessful = await this.importContentType(item.id, url);
+    const importWasSuccessful = await this.importContentType(item.id, url, settings);
     if (importWasSuccessful) {
-      await this.updateLocalMetadata(item);
+      await this.updateLocalMetadata(item, settings);
       return `${item.id} ${remoteVersion}`;
     }
   }
@@ -131,31 +144,48 @@ export default class MirrorCmd {
    * Import a content type from the remote URL.
    * @param {string} machineName Machine name of the content type.
    * @param {string} url URL to mirror content types from.
+   * @param {object} settings Mirror security settings.
    * @returns {Promise<boolean>} True if import was successful, false otherwise.
    */
-  async importContentType(machineName, url) {
+  async importContentType(machineName, url, settings) {
     const contentTypeURL = url.endsWith('/') ? `${url}${machineName}` : `${url}/${machineName}`;
 
-    const blob = await fetchH5PContentType(contentTypeURL);
-    if (typeof blob === 'string') {
-      console.error(chalk.red(blob));
-      return false;
-    }
+    // Stream the package into a private temp directory instead of buffering it in memory.
+    const downloadFolderPath = mkdtempSync(path.join(this.importer.tempPath, 'download-'));
+    const packageFilePath = path.join(downloadFolderPath, 'package.h5p');
 
-    return await this.importer.import(blob);
+    try {
+      const error = await fetchH5PContentType(contentTypeURL, packageFilePath, {
+        allowedHosts: settings.allowedHosts,
+        protocols: settings.protocols,
+        allowPrivateNetworks: settings.allowPrivateNetworks,
+        maxBytes: settings.limits.packageMaxBytes,
+        timeoutMS: settings.limits.packageTimeoutMS,
+      });
+      if (error) {
+        console.error(chalk.red(error));
+        return false;
+      }
+
+      return await this.importer.import(packageFilePath);
+    }
+    finally {
+      rmSync(downloadFolderPath, { recursive: true, force: true });
+    }
   }
 
   /**
    * Update local metadata for the content type.
    * @param {object} item Content type item.
+   * @param {object} settings Mirror security settings.
    * @returns {Promise<void>}
    */
-  async updateLocalMetadata(item) {
+  async updateLocalMetadata(item, settings) {
     this.libraries.update();
 
     if (!item.referToOrigin) {
       this.updateIconURL(item);
-      await this.updateScreenshots(item);
+      await this.updateScreenshots(item, settings);
     }
 
     this.manifest.updateEntry(item);
@@ -175,14 +205,15 @@ export default class MirrorCmd {
   /**
    * Update the screenshots for the content type.
    * @param {object} item Entry in manifest.json.
+   * @param {object} settings Mirror security settings.
    */
-  async updateScreenshots(item) {
+  async updateScreenshots(item, settings) {
     if (!Array.isArray(item.screenshots)) {
       return;
     }
 
     item.screenshots = await Promise.all(
-      item.screenshots.map((screenshot, index) => this.updateScreenshotURL(screenshot, item.id, index)),
+      item.screenshots.map((screenshot, index) => this.updateScreenshotURL(screenshot, item.id, index, settings)),
     );
   }
 
@@ -191,11 +222,18 @@ export default class MirrorCmd {
    * @param {object} screenshot Screenshot object.
    * @param {string} machineName Machine name of the content type.
    * @param {number} index Index of the screenshot.
+   * @param {object} settings Mirror security settings.
    * @returns {Promise<object>} Updated screenshot object.
    */
-  async updateScreenshotURL(screenshot, machineName, index) {
+  async updateScreenshotURL(screenshot, machineName, index, settings) {
     const localName = `${machineName}-screenshot-${index}`;
-    const localURL = await this.assetFiles.addFromURL(screenshot.url, localName);
+    const localURL = await this.assetFiles.addFromURL(screenshot.url, localName, {
+      allowedHosts: settings.allowedHosts,
+      protocols: settings.protocols,
+      allowPrivateNetworks: settings.allowPrivateNetworks,
+      maxBytes: settings.limits.assetMaxBytes,
+      timeoutMS: settings.limits.assetTimeoutMS,
+    });
     if (localURL) {
       screenshot.url = localURL;
     }
