@@ -17,9 +17,6 @@ const ASSET_FILE_PERMISSIONS = 0o644; // rw-r--r--
 /** @constant {RegExp} REGEXP_ASSET_NAME Allowed asset file base names (no path separators). */
 const REGEXP_ASSET_NAME = /^[A-Za-z0-9_.-]+$/;
 
-/** @constant {RegExp} REGEXP_ASSET_EXTENSION Allowed asset file extensions. */
-const REGEXP_ASSET_EXTENSION = /^[A-Za-z0-9]{1,10}$/;
-
 /**
  * Check whether a name is safe to use as an asset file base name.
  * @param {string} name Name to check.
@@ -29,41 +26,31 @@ const isSafeAssetName = (name) => {
   return typeof name === 'string' && REGEXP_ASSET_NAME.test(name) && !name.includes('..');
 };
 
-const MIME_TYPES_TO_EXTENSIONS = {
-  'image/jpeg': 'jpg',
-  'image/svg+xml': 'svg',
-  'video/ogg': 'ogv',
-  'audio/mpeg': 'mp3',
-  'audio/mp4': 'm4a',
-  'application/x-zip-compressed': 'zip',
-  'application/x-zip': 'zip',
-};
+/* eslint-disable no-magic-numbers */
+/** @constant {object[]} IMAGE_SIGNATURES Magic bytes of accepted image types, each part matched at its offset. */
+const IMAGE_SIGNATURES = [
+  { extension: 'png', parts: [{ offset: 0, bytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] }] },
+  { extension: 'jpg', parts: [{ offset: 0, bytes: [0xFF, 0xD8, 0xFF] }] },
+  { extension: 'gif', parts: [{ offset: 0, bytes: [...Buffer.from('GIF87a')] }] },
+  { extension: 'gif', parts: [{ offset: 0, bytes: [...Buffer.from('GIF89a')] }] },
+  {
+    extension: 'webp',
+    parts: [{ offset: 0, bytes: [...Buffer.from('RIFF')] }, { offset: 8, bytes: [...Buffer.from('WEBP')] }],
+  },
+];
+/* eslint-enable no-magic-numbers */
 
 /**
- * Get the file extension from a URL or MIME type.
- * @param {string} url The URL to extract the extension from.
- * @param {string} [mimeType] The MIME type to use if the URL does not have an extension.
- * @returns {string} The file extension.
+ * Detect PNG, JPEG, GIF or WebP from magic bytes; anything else (incl. SVG with scripts) is rejected.
+ * @param {Uint8Array} buffer File content.
+ * @returns {string|undefined} File extension for the detected image type, or undefined if not accepted.
  */
-const getExtensionFromURL = (url, mimeType) => {
-  const urlNameParts = url.split('/').pop().split('?')[0].split('#')[0].split('.');
+const sniffImageExtension = (buffer) => {
+  const signature = IMAGE_SIGNATURES.find(({ parts }) => parts.every(({ offset, bytes }) => {
+    return buffer.length >= offset + bytes.length && bytes.every((byte, index) => buffer[offset + index] === byte);
+  }));
 
-  let extension;
-  if (urlNameParts.length > 1) {
-    extension = urlNameParts.pop();
-  }
-  else if (mimeType) {
-    extension = MIME_TYPES_TO_EXTENSIONS[mimeType];
-
-    if (!extension) {
-      extension = mimeType.split('/')[1];
-    }
-  }
-  else {
-    extension = '';
-  }
-
-  return extension;
+  return signature?.extension;
 };
 
 export default class AssetFiles {
@@ -81,7 +68,7 @@ export default class AssetFiles {
   }
 
   /**
-   * Add file from URL to files directory.
+   * Add PNG, JPEG, GIF or WebP image from URL to files directory, with the extension from the detected type.
    * @param {string} url URL of file to be added.
    * @param {string} [name] Name of file to be saved. If not provided, random UUID will be used.
    * @param {object} [fetchSettings] Fetch settings for safe-fetch.
@@ -96,11 +83,11 @@ export default class AssetFiles {
 
       const buffer = await safeFetchBuffer(url, fetchSettings);
 
-      // TODO: B10 replaces this with an extension derived from the sniffed file type.
-      const extension = getExtensionFromURL(url);
-      if (extension && REGEXP_ASSET_EXTENSION.test(extension)) {
-        name = `${name}.${extension}`;
+      const extension = sniffImageExtension(buffer);
+      if (!extension) {
+        throw new Error('File is not a PNG, JPEG, GIF or WebP image');
       }
+      name = `${name}.${extension}`;
 
       const filePath = assertPathInside(this.basepath, path.join(this.basepath, name));
       writeFileAtomic(filePath, buffer, ASSET_FILE_PERMISSIONS);

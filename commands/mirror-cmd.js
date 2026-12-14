@@ -110,8 +110,7 @@ export default class MirrorCmd {
    * @returns {Promise<string|undefined>} Uber name of the updated content type or undefined if not updated.
    */
   async processContentType(item, url, settings) {
-    // item.id is used in URLs and file names, so it must be a safe machine name.
-    // TODO: B6/B7 replace this with schema validation of the whole item.
+    // item.id is used in URLs and file names, so it must be a safe machine name. TODO: schema validation (B6/B7).
     if (!isValidMachineName(item?.id)) {
       console.error(chalk.red('Skipping content type with invalid machine name'));
       return;
@@ -219,9 +218,12 @@ export default class MirrorCmd {
       return;
     }
 
-    item.screenshots = await Promise.all(
+    const screenshots = await Promise.all(
       item.screenshots.map((screenshot, index) => this.updateScreenshotURL(screenshot, item.id, index, settings)),
     );
+
+    // Screenshots that could not be stored locally are dropped instead of linking to the remote host.
+    item.screenshots = screenshots.filter((screenshot) => screenshot !== null);
   }
 
   /**
@@ -230,7 +232,7 @@ export default class MirrorCmd {
    * @param {string} machineName Machine name of the content type.
    * @param {number} index Index of the screenshot.
    * @param {object} settings Mirror security settings.
-   * @returns {Promise<object>} Updated screenshot object.
+   * @returns {Promise<object|null>} Updated screenshot object, or null if it could not be stored locally.
    */
   async updateScreenshotURL(screenshot, machineName, index, settings) {
     const localName = `${machineName}-screenshot-${index}`;
@@ -241,10 +243,11 @@ export default class MirrorCmd {
       maxBytes: settings.limits.assetMaxBytes,
       timeoutMS: settings.limits.assetTimeoutMS,
     });
-    if (localURL) {
-      screenshot.url = localURL;
+    if (!localURL) {
+      return null;
     }
 
+    screenshot.url = localURL;
     return screenshot;
   }
 }
