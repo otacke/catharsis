@@ -56,20 +56,38 @@ export default class MirrorCmd {
    * Mirror content types from a remote URL. Does not automaticy update the Hub registry and exports!
    * @param {string} url URL to mirror content types from.
    * @param {boolean} referToOrigin If true, does not copy assets locally.
+   * @param {object} [options] Options.
+   * @param {boolean} [options.insecure] If true, allow http for a mirror that is not configured with allowInsecure.
    * @returns {Promise<string[]|null>} Updated uberNames, or null if the mirror could not be fetched.
    */
-  async mirror(url, referToOrigin = false) {
+  async mirror(url, referToOrigin = false, { insecure = false } = {}) {
     // Instances may be long-lived (server cron), so re-read state that other processes may have changed meanwhile.
     this.libraries.update();
     this.manifest = new Manifest();
 
-    if (!isURL(url)) {
+    // No TLD required, so intranet mirrors like https://hub/ remain possible.
+    const urlOptions = { require_protocol: true, require_valid_protocol: true, require_tld: false };
+    if (!isURL(url, { ...urlOptions, protocols: ['http', 'https'] })) {
       console.error(chalk.red('Invalid URL for mirroring'));
       return null;
     }
 
+    const settings = getMirrorSettings(url, this.config, { insecure });
+    if (!isURL(url, { ...urlOptions, protocols: settings.protocols })) {
+      console.error(chalk.red(
+        'Error: Mirror URLs must use https. To allow http anyway, set "allowInsecure" for this mirror ' +
+        'or use the option "insecure".',
+      ));
+      return null;
+    }
+
+    if (new URL(url).protocol === 'http:') {
+      console.warn(chalk.bgRed.white(' WARNING ') + chalk.red(
+        ` Mirroring over insecure http from ${url}. Anyone on the network path can tamper with what gets installed!`,
+      ));
+    }
+
     console.log(chalk.blue(`Mirroring content types from ${url}`));
-    const settings = getMirrorSettings(url, this.config);
     const contentTypes = await this.fetchContentTypes(url, referToOrigin, settings);
     if (!contentTypes) {
       return null;

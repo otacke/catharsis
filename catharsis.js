@@ -87,14 +87,15 @@ class H5PContentTypeHub {
   }
 
   async handleMirror(args) {
-    const [mirrorURL, refer] = args;
+    const [mirrorURL, ...options] = args;
     if (!mirrorURL) {
       console.error(chalk.red('> Missing mirror URL'));
       return;
     }
 
-    const referToOrigin = ['refer', 'referToOrigin', 'refer-to-origin'].includes(refer);
-    await this.runLocked(() => this.mirrorCmd.mirror(mirrorURL, referToOrigin));
+    const referToOrigin = options.some((option) => ['refer', 'referToOrigin', 'refer-to-origin'].includes(option));
+    const insecure = options.some((option) => ['insecure', '--insecure'].includes(option));
+    await this.runLocked(() => this.mirrorCmd.mirror(mirrorURL, referToOrigin, { insecure }));
   }
 
   async handleLibraries(args) {

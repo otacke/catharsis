@@ -305,7 +305,7 @@ node ./catharsis.js server stop
 ```
 
 ### Mirror
-The mirror command will copy the content types from another H5P Content Type Hub Server. It knows the option `refer`.
+The mirror command will copy the content types from another H5P Content Type Hub Server. It knows the options `refer` and `insecure`.
 
 #### without option
 The `mirror` command requires the endpoint URL of another H5P Content Type Hub Server as argument. It will then copy all the H5P content types including metadata such as descriptions or screenshots to your server - if the other server holds a newer version. Note that mirroring manually does not make the newer versions available on your server automatically. You will need to trigger the [update process](#update) first.
@@ -317,6 +317,13 @@ node ./catharsis.js mirror https://api.h5p.org/v1/content-types
 
 #### with option `refer`
 When the `refer` option is used, when a content type is requested, it wil not be served from the local server, but from the original server instead via a redirect.
+
+#### with option `insecure`
+Mirror URLs must use `https`. The `insecure` option allows a plain `http` URL for this one run, e.g. for testing with a local server. Catharsis prints a warning on every run that uses `http`, because anyone on the network path can then tamper with the content types that get installed. For scheduled mirroring, use `allowInsecure` in the configuration instead.
+
+```
+node ./catharsis.js mirror http://localhost:8081/content-types insecure
+```
 
 ### Update
 The `update` command will scan the `assets/libraries` directory where all the available H5P libraries are stored. Based
