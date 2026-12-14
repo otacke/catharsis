@@ -1,12 +1,11 @@
-import { fileURLToPath } from 'url';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'fs';
 import path from 'path';
 
-import Ajv from 'ajv';
 import chalk from 'chalk';
 
 import Libraries from '../models/libraries.js';
 import { decomposeLibraryFileName, decomposeUberName  } from '../services/h5p-utils.js';
+import { getValidator } from '../services/schema-utils.js';
 import { compareLanguages, removeUntranslatables } from '../services/translation-utils.js';
 import { compareVersions } from '../services/utils.js';
 
@@ -195,12 +194,7 @@ export default class CheckCmd {
       return messages;
     }
 
-    const currentFilePath = fileURLToPath(import.meta.url);
-    const schemaPath = path.join(path.dirname(currentFilePath), '..', 'schemas', 'library-json-schema.json');
-    const h5pLibraryJsonSchema = JSON.parse(readFileSync(schemaPath, 'utf8'));
-
-    const ajv = new Ajv();
-    const validate = ajv.compile(h5pLibraryJsonSchema);
+    const validate = getValidator('library-json-schema', { mode: 'strict' });
 
     const valid = validate(libraryJson);
     if (!valid) {
@@ -276,12 +270,7 @@ export default class CheckCmd {
       }
     }
 
-    const currentFilePath = fileURLToPath(import.meta.url);
-    const schemaPath = path.join(path.dirname(currentFilePath), '..', 'schemas', 'semantics-schema.json');
-    const semanticsSchema = JSON.parse(readFileSync(schemaPath, 'utf8'));
-
-    const ajv = new Ajv();
-    const validate = ajv.compile(semanticsSchema);
+    const validate = getValidator('semantics-schema', { mode: 'strict' });
     const valid = validate(semanticsJson);
     if (!valid) {
       validate.errors.forEach((error) => {

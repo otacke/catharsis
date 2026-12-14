@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "H5P library.json (import)",
+  "description": "Minimal, security-focused subset of library.json for import. Strict on the fields the code uses, lenient (no additionalProperties: false) otherwise, so slightly spec-violating official libraries still import.",
+  "type": "object",
+  "properties": {
+    "machineName": {
+      "type": "string",
+      "format": "machine-name",
+      "maxLength": 255
+    },
+    "majorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 },
+    "minorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 },
+    "patchVersion": { "type": "integer", "minimum": 0, "maximum": 99999 },
+    "runnable": { "type": "integer", "minimum": 0, "maximum": 1 },
+    "coreApi": {
+      "type": "object",
+      "properties": {
+        "majorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 },
+        "minorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 }
+      },
+      "additionalProperties": false
+    },
+    "preloadedDependencies": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/dependency" }
+    },
+    "editorDependencies": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/dependency" }
+    },
+    "preloadedJs": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/assetPath" }
+    },
+    "preloadedCss": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/assetPath" }
+    }
+  },
+  "required": ["machineName", "majorVersion", "minorVersion"],
+  "definitions": {
+    "dependency": {
+      "type": "object",
+      "properties": {
+        "machineName": { "type": "string", "format": "machine-name" },
+        "majorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 },
+        "minorVersion": { "type": "integer", "minimum": 0, "maximum": 99999 }
+      },
+      "required": ["machineName", "majorVersion", "minorVersion"],
+      "additionalProperties": false
+    },
+    "assetPath": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\./?($|/))[^\\\\\\x00]+$"
+        }
+      },
+      "required": ["path"],
+      "additionalProperties": false
+    }
+  }
+}

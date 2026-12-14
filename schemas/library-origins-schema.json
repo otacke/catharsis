@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Catharsis library origins (provenance store)",
+  "description": "Provenance store assets/library-origins.json. Maps an uber name (machineName-major.minor) to its origin.",
+  "type": "object",
+  "maxProperties": 10000,
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "origin": {
+        "type": "string",
+        "description": "Either \"local\" or the URL of the mirror the library came from."
+      },
+      "version": {
+        "type": "string",
+        "description": "Full version string of the installed library, e.g. 1.2.7."
+      },
+      "installedAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": ["origin"],
+    "additionalProperties": false
+  }
+}

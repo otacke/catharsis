@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "H5P Hub content types registry",
+  "description": "Format of an H5P hub registry { contentTypes: [...] }. Used for both mirror responses and the served hub-registry.json.",
+  "type": "object",
+  "properties": {
+    "contentTypes": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": { "$ref": "#/definitions/contentType" }
+    }
+  },
+  "required": ["contentTypes"],
+  "additionalProperties": false,
+  "definitions": {
+    "contentType": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "machine-name"
+        },
+        "version": {
+          "type": "object",
+          "properties": {
+            "major": { "type": "integer", "minimum": 0, "maximum": 99999 },
+            "minor": { "type": "integer", "minimum": 0, "maximum": 99999 },
+            "patch": { "type": "integer", "minimum": 0, "maximum": 99999 }
+          },
+          "required": ["major", "minor", "patch"],
+          "additionalProperties": false
+        },
+        "coreApiVersionNeeded": {
+          "type": "object",
+          "properties": {
+            "major": { "type": "integer", "minimum": 0, "maximum": 99999 },
+            "minor": { "type": "integer", "minimum": 0, "maximum": 99999 }
+          },
+          "additionalProperties": false
+        },
+        "title": { "type": "string", "maxLength": 255 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "description": { "type": "string", "maxLength": 10000 },
+        "owner": { "type": "string", "maxLength": 255 },
+        "icon": { "anyOf": [{ "const": "" }, { "type": "string", "format": "https-url" }] },
+        "example": { "anyOf": [{ "const": "" }, { "type": "string", "format": "https-url" }] },
+        "tutorial": { "anyOf": [{ "const": "" }, { "type": "string", "format": "https-url" }] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "isRecommended": { "type": "boolean" },
+        "popularity": { "type": "integer", "minimum": 0 },
+        "screenshots": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": { "type": "string", "format": "https-url" },
+              "alt": { "type": "string", "maxLength": 255 }
+            },
+            "required": ["url"],
+            "additionalProperties": false
+          }
+        },
+        "license": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[A-Za-z0-9.\\-]{1,32}$" },
+            "attributes": {
+              "type": "object",
+              "maxProperties": 20,
+              "additionalProperties": { "type": "boolean" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "keywords": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "type": "string", "maxLength": 64 }
+        },
+        "categories": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "maxLength": 64 }
+        }
+      },
+      "required": ["id", "version", "title"]
+    }
+  }
+}
