@@ -232,6 +232,7 @@ export default class Libraries {
     }
 
     // Read first, so an invalid provenance store stops the removal before anything is deleted.
+    // An invalid store throws here; the caller catches it and reports the error without deleting anything.
     const origins = new LibraryOrigins();
 
     removeDirectorySync(folderPath);

@@ -73,3 +73,34 @@ export const standardLibraries = (patch = 0) => {
     { machineName: 'H5P.Extra', version: '1.0.0', runnable: 0, title: 'Unreachable library' },
   ];
 };
+
+/**
+ * Build a package with raw ZIP entries, for importer rejection tests. adm-zip normalizes names passed to
+ * addFile (it strips "../" and converts backslashes), so crafted names are set on the entry afterwards.
+ * @param {object[]} entries Entries: { name, content, symlink?, compress? }. `symlink: true` sets the Unix
+ *   symlink file-type bits; `compress: false` stores the entry uncompressed.
+ * @returns {Buffer} The package.
+ */
+export const buildPackageWithEntries = (entries = []) => {
+  const zip = new AdmZip();
+
+  entries.forEach((entry) => {
+    zip.addFile(entry.name, toBuffer(entry.content));
+  });
+
+  zip.getEntries().forEach((zipEntry, index) => {
+    const entry = entries[index];
+    if (entry.name !== undefined) {
+      zipEntry.entryName = entry.name;
+    }
+    if (entry.symlink) {
+      // The upper 16 bits of the external attributes hold the Unix file mode; 0o120777 is a symlink.
+      zipEntry.header.attr = (0o120777 << 16) >>> 0;
+    }
+    if (entry.compress === false) {
+      zipEntry.header.method = 0; // Stored, no compression.
+    }
+  });
+
+  return zip.toBuffer();
+};

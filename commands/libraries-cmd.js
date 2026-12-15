@@ -7,6 +7,7 @@ import Libraries from '../models/libraries.js';
 import Manifest from '../models/manifest.js';
 
 import { decomposeUberName, matchesLibrary } from '../services/h5p-utils.js';
+import { safeText } from '../services/utils.js';
 
 export default class LibrariesCmd {
 
@@ -90,7 +91,14 @@ export default class LibrariesCmd {
       return;
     }
 
-    this.libraries.remove(relevantFolders[0]);
+    try {
+      this.libraries.remove(relevantFolders[0]);
+    }
+    catch (error) {
+      // An invalid provenance store stops the removal before anything is deleted; report it like the importer does.
+      console.error(chalk.red(`Error: Removal failed: ${safeText(error?.message ?? error)}`));
+      return;
+    }
     console.log(chalk.blue('Library folder removed'));
 
     const latestLibraryJson = this.libraries.getLibraryJson(machineName);
