@@ -62,6 +62,11 @@ export default class Exporter {
       });
 
     const library = libraries.getLibraryJson(machineName);
+    if (!library) {
+      // The library is not installed; there is nothing to export.
+      clearDirectorySync(tempExportPath);
+      return;
+    }
 
     // Remove previous export
     this.remove(`${machineName} ${library.majorVersion}.${library.minorVersion}`);
@@ -112,6 +117,10 @@ export default class Exporter {
   getBaseDependencies(machineName, majorVersion, minorVersion, libraries) {
     if (!majorVersion || !minorVersion) {
       const library = libraries.getLibraryJson(machineName);
+      if (!library) {
+        // The library is not installed; there is nothing to depend on.
+        return [];
+      }
       return [`${machineName} ${library.majorVersion}.${library.minorVersion}`];
     }
 
