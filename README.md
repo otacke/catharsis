@@ -556,8 +556,30 @@ If `referToOrigin` is set to `true` and and `origin` is set, the server will rel
 #### version
 The `version` property object holds the `major`, `minor` and `patch` version number of the library.
 
-## Future development
-Catharsis is not done yet - what piece of software ever is? There are tasks left to do, there are new features that could make sense. See [issues on github](https://github.com/otacke/catharsis/issues)
+## Development
+Catharsis is not done yet - what piece of software ever is? There are tasks left to do, there are new features that could make sense. See [issues on github](https://github.com/otacke/catharsis/issues). Please note that Catharsis was developed as contract work and is not maintained in spare time only.
+
+### Basics
+Catharsis is a plain Node.js application without a build step. The CLI entry point `catharsis.js` parses the command and dispatches to a command class in `commands/` (`server`, `update`, `mirror`, `libraries`, `manifest`, `check`). The command classes orchestrate the models in `models/`, which own the state files under `assets/`:
+
+- `models/manifest.js` owns `assets/manifest.json`, the inventory of served content types and their metadata.
+- `models/libraries.js` reads the installed library folders in `assets/libraries`.
+- `models/importer.js` validates and installs `.h5p` packages (local uploads and mirrored packages) into `assets/libraries`.
+- `models/library-origins.js` owns `assets/library-origins.json`, the provenance store recording where each installed library folder came from.
+- `models/hub-registry.js` owns `assets/hub-registry.json`, the registry served to H5P clients.
+- `models/exporter.js` builds the `.h5p` export files in `assets/exports`.
+- `models/asset-files.js` stores screenshot images in `assets/files`.
+
+The `services/` directory holds the shared building blocks: `utils.js` loads and validates the configuration (`.catharsis-config.json`, schema in `schemas/config-schema.json`), `schema-utils.js` validates data against the JSON schemas in `schemas/`, `safe-fetch.js` enforces the SSRF protections (protocol and host allowlists, blocked IP ranges, byte caps, timeouts) for all outbound requests, `lock-utils.js` implements the `.assets.lock` file that serializes asset-modifying operations, and `fs-utils.js` provides atomic writes and path checks. `commands/server-process.js` is the Express server that serves the registry, package downloads, icons and screenshots; `commands/server-cmd.js` starts and stops it as a separate process.
+
+### Testing
+The test suite uses the Node.js built-in test runner (`node:test`), so there are no test dependencies. Three npm scripts are available:
+
+- `npm test` runs the unit and CLI tests (`test/unit/` and `test/cli/`). Unit tests exercise the services and models in-process; CLI tests run `catharsis.js` as a child process inside a temporary sandbox project (see `test/helpers/sandbox.js`), so the real `assets/` directory and configuration are never touched. These tests run offline.
+- `npm run test:remote` runs the tests in `test/remote/` that talk to the real hub at hub-api.h5p.org. They are kept separate because they depend on an external service that may change or be unreachable.
+- `npm run test:coverage` runs the same tests as `npm test` with Node's built-in coverage reporting (`--experimental-test-coverage`).
+
+The helpers in `test/helpers/` support the tests: `sandbox.js` creates isolated temporary project copies and runs the CLI in them, `package-builder.js` builds `.h5p` test packages in memory, `fake-mirror.js` provides a local fake hub server for mirror tests, and `server.js` starts the server process on a free port. When adding tests, reuse these helpers instead of touching the real project files.
 
 ## License
 Catharsis is provided freely as open source software under the [MIT license](https://github.com/otacke/catharsis/blob/master/LICENSE).

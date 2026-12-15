@@ -31,6 +31,9 @@
     "start": "node ./catharsis.js server start attached",
     "stop": "node ./catharsis.js server stop",
     "lint": "eslint --ignore-pattern 'node_modules/**' --ignore-pattern 'assets/**'",
+    "test": "node --test \"test/unit/**/*.test.js\" \"test/cli/**/*.test.js\"",
+    "test:remote": "node --test \"test/remote/**/*.test.js\"",
+    "test:coverage": "node --test --experimental-test-coverage \"test/unit/**/*.test.js\" \"test/cli/**/*.test.js\"",
     "prepublishOnly": "npm audit --omit=dev"
   }
 }

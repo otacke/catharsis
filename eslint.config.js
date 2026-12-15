@@ -7,4 +7,12 @@ export default [
       'no-console': 'off',
     },
   },
+  {
+    // Tests use literal ports, status codes and sizes; the JSDoc Buffer type is a global, not imported.
+    files: ['test/**/*.js'],
+    rules: {
+      'no-magic-numbers': 'off',
+      'jsdoc/no-undefined-types': 'off',
+    },
+  },
 ];
