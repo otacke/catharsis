@@ -61,13 +61,17 @@ export const writeFileAtomic = (filePath, data, mode) => {
 /**
  * Assert that a resolved target path lies inside a base directory. Does not follow symlinks.
  * @param {string} basePath Base directory.
- * @param {string} targetPath Path to check, absolute or relative to the current working directory.
+ * @param {string} targetPath Path to check. Must be absolute; relative paths are rejected so
+ *   callers resolve them explicitly instead of relying on the process cwd.
  * @param {object} [options] Options.
  * @param {boolean} [options.allowBase] If true, the base directory itself is accepted as well.
  * @returns {string} The resolved target path.
- * @throws {Error} If the target is outside the base directory.
+ * @throws {Error} If the target is relative or outside the base directory.
  */
 export const assertPathInside = (basePath, targetPath, { allowBase = false } = {}) => {
+  if (!path.isAbsolute(targetPath)) {
+    throw new Error(`Path "${targetPath}" must be absolute`);
+  }
   const resolvedBase = path.resolve(basePath);
   const resolvedTarget = path.resolve(targetPath);
 

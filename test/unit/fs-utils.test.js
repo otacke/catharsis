@@ -15,10 +15,11 @@ describe('services/fs-utils', () => {
       assert.equal(assertPathInside(base, '/srv/assets/libraries/foo'), '/srv/assets/libraries/foo');
     });
 
-    it('resolves relative paths against the cwd', () => {
-      // A relative target is resolved against process.cwd(), not against the base directory.
-      const resolved = assertPathInside(process.cwd(), 'relative/file');
-      assert.equal(resolved, path.resolve(process.cwd(), 'relative/file'));
+    it('rejects relative target paths', () => {
+      // Relative targets are rejected outright so callers must resolve them
+      // explicitly instead of relying on the process cwd.
+      assert.throws(() => assertPathInside(base, 'relative/file'), /must be absolute/);
+      assert.throws(() => assertPathInside(base, './file'), /must be absolute/);
     });
 
     it('rejects the base directory itself by default', () => {
