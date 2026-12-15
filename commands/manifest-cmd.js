@@ -39,11 +39,4 @@ export default class ManifestCmd {
     }
     console.log(chalk.cyan(value));
   }
-
-  /*
-   * TODO: Implement edit functionality
-   * Plain properties should be editable directly.
-   * Screenshots, license, keywords and categories should be handled with special logic.
-   * Values should be validated against a manifest schema.
-   */
 }

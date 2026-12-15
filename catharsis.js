@@ -16,7 +16,6 @@ import { ASSETS_LOCK, getLockedMessage, withLock } from './services/lock-utils.j
 const DEFAULT_FOLDERS = ['assets', 'assets/libraries', 'assets/exports', 'assets/temp', 'assets/files'];
 
 // TODO: Add check "ubername" command
-// TODO: Add interface to edit manifest.json
 // TODO: [Add interface to edit config (like git?)]
 // TODO: [Make export files content archives, not mere library archives]
 // TODO: Add browse mode
@@ -179,13 +178,6 @@ class H5PContentTypeHub {
         this.manifestCmd.list(machineName, path, value);
         break;
 
-      case 'edit':
-        if (!machineName || !path || !value) {
-          console.error(chalk.red('> Missing machine name, path or value'));
-          return;
-        }
-
-        break;
       default:
         console.error(chalk.red('Missing or invalid manifest command'));
         break;
