@@ -224,8 +224,9 @@ export default class Libraries {
    * @param {string} libraryFileName The name of the library file to remove.
    */
   remove(libraryFileName) {
-    let { machineName, majorVersion, minorVersion } = decomposeLibraryFileName(libraryFileName);
-    const folderPath = this.getFolderPath(`${machineName} ${majorVersion}.${minorVersion}`);
+    const { machineName, majorVersion, minorVersion } = decomposeLibraryFileName(libraryFileName);
+    // The caller names the exact folder to remove, so resolve the exact version, not the latest one.
+    const folderPath = this.getFolderPath(`${machineName} ${majorVersion}.${minorVersion}`, { exact: true });
     if (!folderPath) {
       return;
     }
