@@ -319,7 +319,7 @@ class H5PServer {
    * @returns {object|undefined} JSON response.
    */
   handleGetHubRegistry(req, res) {
-    const uuid = req.body?.uuid;
+    const uuid = req.body?.uuid ?? req.query?.uuid;
 
     if (uuid === undefined) {
       return res.status(HTTP_STATUS_BAD_REQUEST).json({
