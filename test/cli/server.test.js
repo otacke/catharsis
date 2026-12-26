@@ -317,6 +317,18 @@ describe('server routes', () => {
       assert.equal(buffer.subarray(0, 2).toString(), 'PK', 'the download should be a zip');
     });
 
+    it('serves the numerically latest export file if there are several', async () => {
+      // Scheduled mirroring keeps the export of an older minor version next to the new one.
+      const versions = ['1.2.0', '1.9.3', '1.10.1', '1.10.0'];
+      versions.forEach((version) => {
+        writeFileSync(path.join(sandbox.root, `assets/exports/H5P.Versions-${version}.h5p`), version);
+      });
+
+      const response = await fetch(`${server.origin}/content-types/H5P.Versions`);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), '1.10.1');
+    });
+
     it('rejects an invalid machine name and reports an unknown name as not found', async () => {
       const traversal = await fetch(`${server.origin}/content-types/..%2Fx`);
       assert.equal(traversal.status, 400);

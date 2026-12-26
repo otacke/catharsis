@@ -16,6 +16,18 @@ import {
 import { formatErrors, validate } from '../services/schema-utils.js';
 import { compareVersions, loadConfig, safeText } from '../services/utils.js';
 
+/**
+ * Get the full version of a library. library.json only holds its parts.
+ * @param {object} libraryJson Parsed library.json.
+ * @param {number} libraryJson.majorVersion Major version.
+ * @param {number} libraryJson.minorVersion Minor version.
+ * @param {number} libraryJson.patchVersion Patch version.
+ * @returns {string} Version, e.g. "1.11.2".
+ */
+const getVersion = ({ majorVersion, minorVersion, patchVersion }) => {
+  return `${majorVersion}.${minorVersion}.${patchVersion}`;
+};
+
 export default class Libraries {
 
   /**
@@ -307,9 +319,7 @@ export default class Libraries {
     return this.data
       .filter((library) => library.machineName === machineName)
       .reduce((latestLibrary, library) => {
-        const currentVersion = `${library.majorVersion}.${library.minorVersion}.${library.patchVersion}`;
-
-        if (!latestLibrary || compareVersions(currentVersion, latestLibrary?.version ?? '0.0.0') > 0) {
+        if (!latestLibrary || compareVersions(getVersion(library), getVersion(latestLibrary)) > 0) {
           return library;
         }
 

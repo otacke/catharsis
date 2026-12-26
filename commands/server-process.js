@@ -21,6 +21,7 @@ import {
   withLock,
 } from '../services/lock-utils.js';
 import {
+  decomposeLibraryFileName,
   isValidLibraryFileName,
   isValidLibraryFolderName,
   isValidMachineName,
@@ -38,7 +39,7 @@ import {
   REQUEST_MAX_FIELDS,
 } from '../services/constants.js';
 import { isUrl } from '../services/schema-utils.js';
-import { getLocalIPAddress, isValidUUID, loadConfig, safeText } from '../services/utils.js';
+import { compareVersions, getLocalIPAddress, isValidUUID, loadConfig, safeText } from '../services/utils.js';
 
 /** @constant {number} SHUTDOWN_TIMEOUT_MS Timeout for forced shutdown. */
 const SHUTDOWN_TIMEOUT_MS = 10000;
@@ -394,7 +395,14 @@ class H5PServer {
     const exportsPath = path.join(this.dirname, '..', 'assets', 'exports');
     const exportFiles = readdirSync(exportsPath);
 
-    const exportFile = exportFiles.find((file) => isValidLibraryFileName(file) && matchesLibrary(file, machineName));
+    // Exports of older minor versions may still exist, so pick the latest one.
+    const getVersion = (file) => {
+      const { majorVersion, minorVersion, patchVersion } = decomposeLibraryFileName(file);
+      return `${majorVersion}.${minorVersion}.${patchVersion}`;
+    };
+    const exportFile = exportFiles
+      .filter((file) => isValidLibraryFileName(file) && matchesLibrary(file, machineName))
+      .sort((a, b) => compareVersions(getVersion(b), getVersion(a)))[0];
     if (!exportFile) {
       return res.status(HTTP_STATUS_NOT_FOUND).json({ error: 'Export not found' });
     }

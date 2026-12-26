@@ -37,6 +37,24 @@ describe('update CLI', () => {
       return JSON.parse(readFileSync(path.join(sandbox.root, 'assets/hub-registry.json'), 'utf8'));
     };
 
+    it('serves the numerically latest version if several versions are installed', async () => {
+      // Alphabetically, the folder of 1.8 comes after the folder of 1.11.
+      const libraries = ['1.8.14', '1.11.2'].map((version) => {
+        return { machineName: 'H5P.Versions', version, runnable: 1, title: 'Versions' };
+      });
+      writeFileSync(path.join(sandbox.root, 'versions.h5p'), buildPackage({ libraries }));
+      assert.equal((await sandbox.run(['libraries', 'add', 'versions.h5p'])).code, 0);
+      assert.equal((await sandbox.run(['update'])).code, 0);
+
+      [readManifest(), readRegistry()].forEach(({ contentTypes }) => {
+        const entry = contentTypes.find((contentType) => contentType.id === 'H5P.Versions');
+        assert.deepEqual(entry.version, { major: 1, minor: 11, patch: 2 });
+      });
+
+      const exportFiles = readdirSync(path.join(sandbox.root, 'assets/exports'));
+      assert.deepEqual(exportFiles.filter((name) => name.startsWith('H5P.Versions-')), ['H5P.Versions-1.11.2.h5p']);
+    });
+
     it('updates the manifest, hub registry and export files', async () => {
       const packagePath = path.join(sandbox.root, 'main.h5p');
       writeFileSync(packagePath, buildPackage({ libraries: standardLibraries() }));
