@@ -23,17 +23,16 @@ cd ~
 git clone git@github.com:otacke/catharsis
 ```
 
-You will currently have to fetch dependencies yourself, so you will need to change into the catharsis directory and then use npm to trigger the process:
+You will currently have to fetch dependencies yourself, so you will need to change into the catharsis directory and then use npm to trigger the process. `npm ci` installs exactly the versions listed in `package-lock.json`:
 
 ```
 cd ~/catharsis # assuming that `~/catharsis` is the correct path
-npm install
+npm ci --omit=dev
 ```
 
-For production, you should not leave hints on what's running on your server to nosy people, so you should remove some files if you're not certain those cannot be reached from the outside. Note though that this will make updating a little more inconvenient.
+For production, you should not leave hints on what's running on your server to nosy people, so you should remove the `.git` directory if you're not certain it cannot be reached from the outside. Note though that this will make updating a little more inconvenient. Keep `package.json` and `package-lock.json`, they are required to install and update the dependencies in the tested versions.
 ```
 rm -rf .git
-rm -f package.json package-lock.json
 ```
 
 Catharsis is now installed, but you have to configure it, and you will need to make it available to the outside.
@@ -79,12 +78,12 @@ The one property that you __must__ set in the configuration is `domain`. It's re
 | mirrors[].adoptUnknown     | boolean  | If `true`, this mirror may update libraries whose origin is unknown, see "Library origins". _Default: false_ | optional     |
 | limits                     | object   | Size and time limits for mirroring, see below                                   | optional     |
 | trustProxy                 | string/boolean/number | Express `trust proxy` setting; use `"loopback"` behind a local reverse proxy. _Default: "loopback"_ | optional     |
-| rateLimitWindowMS          | number   | Time in ms for rate limit window for an IP, _Default: 360000_                   | optional     |
+| rateLimitWindowMS          | number   | Time in ms for rate limit window for an IP, _Default: 3600000_                  | optional     |
 | rateLimitMaxRequests       | number   | Maximum number of allowed requests per window and per IP. _Default: 250_        | optional     |
 | downloadRateLimitMaxRequests | number | Maximum number of allowed package download requests per window and per IP. Stricter limiter for the download route. | optional     |
 
 ##### Limits
-Catharsis only fetches mirror data via `https` (unless `allowInsecure` is set) and never from loopback, private, link-local or other non-public IP addresses (unless `allowPrivateNetworks` is set). Redirects are followed at most three times, and every hop must again point to the mirror's host or one of its `assetHosts`. Screenshots from hosts that are not allowed are not copied.
+Catharsis only fetches mirror data via `https` (unless `allowInsecure` is set) and never from loopback, private, link-local or other non-public IP addresses (unless `allowPrivateNetworks` is set, see below). Redirects are followed at most three times, and every hop must again point to the mirror's host or one of its `assetHosts`. Screenshots from hosts that are not allowed are not copied.
 
 The `limits` object can override these defaults:
 
@@ -100,6 +99,15 @@ The `limits` object can override these defaults:
 | zipMaxTotalBytes  | 524288000 (500 MB)  | Maximum total uncompressed size of a package              |
 | zipMaxFileBytes   | 52428800 (50 MB)    | Maximum uncompressed size of a single file in a package   |
 | zipMaxRatio       | 100                 | Maximum compression ratio of a single file in a package   |
+
+The blocked non-public IP addresses also include:
+- multicast, reserved and site-local addresses,
+- IPv6 addresses that embed an IPv4 address: IPv4-compatible (`::/96`), 6to4 (`2002::/16`), Teredo (`2001::/32`) and NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), and
+- special-purpose ranges: `192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `100::/64` and `2001:db8::/32`.
+
+Some VPN and proxy tools answer DNS queries with addresses from `198.18.0.0/15`. If mirroring fails with "Blocked non-public address" because of that, set `allowPrivateNetworks` for the mirror.
+
+Requests from hub clients are limited as well. These limits cannot be configured: a multipart request may have at most 50 fields with at most 100 KB (102400 bytes) each, and a URL-encoded body may have at most 100 KB. Catharsis answers larger requests with status 413.
 
 ##### Library origins
 Catharsis records where each installed library came from in `assets/library-origins.json`: either `local` (added with `libraries add`) or the URL of the mirror. A mirror only installs the content type it announces and the libraries that this content type needs. It may add libraries that are not installed yet, but it only updates a library that came from the same mirror, and it never downgrades. Libraries added locally or by another mirror are kept, with a warning.
@@ -169,6 +177,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_cache_bypass $http_upgrade;
     }
 
@@ -277,7 +286,7 @@ Catharsis is a public-facing server, so please harden it before exposing it to t
 - **Terminate TLS at the reverse proxy.** The example vhosts above listen on plain HTTP port 80. Put Catharsis behind Apache or nginx and serve it over HTTPS (e.g. with [certbot](https://certbot.eff.org/) / Let's Encrypt), and send an HSTS header at the proxy so clients stick to HTTPS.
 - **Run as an unprivileged user** that owns only the Catharsis project directory, so a compromised server process cannot touch the rest of the system.
 - **Set `NODE_ENV=production`.** The supervisord example above does this. It stops Express from sending stack traces (with absolute file paths) to clients on errors.
-- **Set `trustProxy`** to `"loopback"` (the default) when running behind a local reverse proxy, so rate limiting keys on the real client IP instead of `127.0.0.1`. Set it to `false` when Catharsis is exposed directly. See the [Express trust proxy docs](https://expressjs.com/en/guide/behind-proxies.html) for other setups.
+- **Set `trustProxy`** to `"loopback"` (the default) when running behind a local reverse proxy, so rate limiting keys on the real client IP instead of `127.0.0.1`. This requires that the proxy sends the `X-Forwarded-For` header, otherwise all clients share one rate limit. Apache's `mod_proxy_http` does so by default, nginx needs the `proxy_set_header X-Forwarded-For` line from the example above. Set it to `false` when Catharsis is exposed directly. See the [Express trust proxy docs](https://expressjs.com/en/guide/behind-proxies.html) for other setups.
 - **Mirror endpoints must use `https`.** Catharsis rejects mirror URLs that are not `https` unless you explicitly set `allowInsecure: true` for that mirror, which is strongly discouraged: over plain HTTP, a network attacker can feed Catharsis arbitrary data.
 
 ## Commands
@@ -299,6 +308,10 @@ Example (starting the server in detached mode):
 ```
 node ./catharsis.js server start detached
 ```
+
+The command reports that the server is running once it accepts connections. If the server cannot start, e.g. because another program uses the port, the command prints an error and exits with code 1. In case the server neither accepts connections nor ends within 10 seconds, the command prints a warning with the process id and leaves the process running.
+
+If `detached` is set to `true` in the configuration file, the output of the server is discarded, including the reason for a failed start. Set it to `false` and use `server start attached` to see it.
 
 #### stop
 The `stop` subcommand will stop your server.

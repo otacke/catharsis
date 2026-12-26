@@ -22,6 +22,9 @@ export const HTTP_STATUS_BAD_REQUEST = 400;
 /** @constant {number} HTTP_STATUS_NOT_FOUND HTTP 404: Not Found. */
 export const HTTP_STATUS_NOT_FOUND = 404;
 
+/** @constant {number} HTTP_STATUS_PAYLOAD_TOO_LARGE HTTP 413: Payload Too Large. */
+export const HTTP_STATUS_PAYLOAD_TOO_LARGE = 413;
+
 /** @constant {number} HTTP_STATUS_TOO_MANY_REQUESTS HTTP 429: Too Many Requests. */
 export const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
 
@@ -51,6 +54,15 @@ export const KILOBYTE = 1024;
 
 /** @constant {number} MEGABYTE Bytes in a megabyte. */
 export const MEGABYTE = KILOBYTE * KILOBYTE;
+
+/** @constant {number} REQUEST_MAX_FIELDS Maximum number of fields in a multipart request. */
+export const REQUEST_MAX_FIELDS = 50;
+
+/** @constant {number} REQUEST_MAX_KILOBYTES Maximum size of a multipart field value or a URL-encoded body in KB. */
+const REQUEST_MAX_KILOBYTES = 100;
+
+/** @constant {number} REQUEST_MAX_BYTES Maximum size of a multipart field value or a URL-encoded body in bytes. */
+export const REQUEST_MAX_BYTES = REQUEST_MAX_KILOBYTES * KILOBYTE;
 
 /** @constant {string[]} IMAGE_FILE_EXTENSIONS Image types that are stored and served as asset files. */
 export const IMAGE_FILE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];

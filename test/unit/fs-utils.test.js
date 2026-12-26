@@ -1,12 +1,54 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { after, before, describe, it } from 'node:test';
 
-import { assertPathInside, writeFileAtomic } from '../../services/fs-utils.js';
+import { assertPathInside, readPidFile, removePidFile, writeFileAtomic } from '../../services/fs-utils.js';
 
 describe('services/fs-utils', () => {
+
+  describe('PID files', () => {
+    let dir;
+    let pidFile;
+
+    before(() => {
+      dir = mkdtempSync(path.join(os.tmpdir(), 'catharsis-pid-'));
+      pidFile = path.join(dir, '.server.pid');
+    });
+
+    after(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('removes a PID file that holds the given PID', () => {
+      writeFileSync(pidFile, '1234\n');
+      assert.equal(readPidFile(pidFile), 1234);
+      assert.equal(removePidFile(pidFile, 1234), true);
+      assert.ok(!existsSync(pidFile));
+    });
+
+    it('keeps a PID file that holds another PID', () => {
+      writeFileSync(pidFile, '1234');
+      assert.equal(removePidFile(pidFile, 123), false);
+      assert.equal(readFileSync(pidFile, 'utf8'), '1234');
+    });
+
+    it('keeps an invalid PID file', () => {
+      ['', 'abc', '12abc', '0', '-5'].forEach((content) => {
+        writeFileSync(pidFile, content);
+        assert.equal(readPidFile(pidFile), null);
+        assert.equal(removePidFile(pidFile, 12), false);
+        assert.ok(existsSync(pidFile));
+      });
+    });
+
+    it('copes with a missing PID file', () => {
+      const missing = path.join(dir, 'missing.pid');
+      assert.equal(readPidFile(missing), null);
+      assert.equal(removePidFile(missing, 1234), false);
+    });
+  });
 
   describe('assertPathInside', () => {
     const base = '/srv/assets';

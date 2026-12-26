@@ -51,10 +51,35 @@ describe('services/safe-fetch', () => {
       }));
     });
 
+    it('rejects special-purpose IPv4 literals', async () => {
+      // Protocol assignments, documentation, benchmarking (both ends of the /15), documentation, documentation.
+      const addresses = ['192.0.0.8', '192.0.2.1', '198.18.0.1', '198.19.255.254', '198.51.100.1', '203.0.113.1'];
+      await Promise.all(addresses.map((address) => {
+        return assert.rejects(lookupResult(lookup, address), /Blocked non-public address/);
+      }));
+    });
+
+    it('rejects special-purpose IPv6 literals and prefixes that embed IPv4 addresses', async () => {
+      // IPv4-compatible, 6to4, Teredo, site-local, multicast, discard, documentation.
+      const addresses = [
+        '::127.0.0.1', '2002:7f00:1::', '2001:0:7f00:1::', 'fec0::1', 'ff02::1', '100::1', '2001:db8::1',
+      ];
+      await Promise.all(addresses.map((address) => {
+        return assert.rejects(lookupResult(lookup, address), /Blocked non-public address/);
+      }));
+    });
+
+    it('accepts public addresses next to the special-purpose ranges', async () => {
+      const addresses = ['198.17.255.255', '198.20.0.1', '192.0.1.1', '2606:4700::1111', '2001:4860:4860::8888'];
+      const results = await Promise.all(addresses.map((address) => lookupResult(lookup, address)));
+      assert.deepEqual(results, addresses);
+    });
+
     it('rejects IPv4-mapped IPv6 literals of non-public addresses', async () => {
       // Node's BlockList matches ::ffff:x.x.x.x against the IPv4 subnets.
       await assert.rejects(lookupResult(lookup, '::ffff:127.0.0.1'), /Blocked non-public address/);
       await assert.rejects(lookupResult(lookup, '::ffff:10.0.0.1'), /Blocked non-public address/);
+      await assert.rejects(lookupResult(lookup, '::ffff:198.18.0.1'), /Blocked non-public address/);
     });
 
     it('accepts IPv4-mapped IPv6 literals of public addresses', async () => {
@@ -74,6 +99,8 @@ describe('services/safe-fetch', () => {
       const permissive = createLookup({ allowPrivateNetworks: true });
       assert.equal(await lookupResult(permissive, '127.0.0.1'), '127.0.0.1');
       assert.equal(await lookupResult(permissive, '192.168.1.1'), '192.168.1.1');
+      assert.equal(await lookupResult(permissive, '198.18.0.1'), '198.18.0.1');
+      assert.equal(await lookupResult(permissive, '2002:7f00:1::'), '2002:7f00:1::');
     });
 
     it('rejects hostnames that resolve to non-public addresses', async () => {

@@ -97,6 +97,36 @@ describe('check CLI', () => {
       assert.match(result.stderr, /Preloaded JS file not found: "missing\.js"/);
     });
 
+    it('removes control characters from messages and shortens long ones', async () => {
+      const longPath = `${'a'.repeat(3000)}.js`;
+      writeLibrary('H5P.Hostile-1.0', {
+        machineName: 'H5P.Hostile',
+        majorVersion: 1,
+        minorVersion: 0,
+        patchVersion: 0,
+        runnable: 0,
+        title: 'Hostile',
+        preloadedJs: [
+          { path: '\u001b]0;title\u0007osc.js' },
+          { path: 'line\n- forged.js' },
+          { path: 'bidi\u202e.js' },
+          { path: longPath },
+        ],
+      });
+
+      const result = await sandbox.run(['check']);
+      const lines = result.stderr.split('\n').filter((line) => line.includes('H5P.Hostile'));
+      const messageFor = (filePath) => `- H5P.Hostile 1.0: Preloaded JS file not found: "${filePath}"`;
+
+      assert.ok(lines.includes(messageFor(']0;titleosc.js')), 'the escape sequence loses its control characters');
+      assert.ok(lines.includes(messageFor('line- forged.js')), 'the line break is removed');
+      assert.ok(lines.includes(messageFor('bidi.js')), 'the bidirectional character is removed');
+      assert.doesNotMatch(result.stderr, /[\u0007\u001b\u202e]/);
+
+      const longLine = lines.find((line) => line.includes('aaaa'));
+      assert.equal(longLine, `- ${messageFor(longPath).slice(2, 2002)}…`);
+    });
+
     it('reports invalid semantics', async () => {
       writeLibrary('H5P.BadSem-1.0', {
         machineName: 'H5P.BadSem',

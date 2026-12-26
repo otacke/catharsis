@@ -7,7 +7,10 @@ import Libraries from '../models/libraries.js';
 import { decomposeLibraryFileName, decomposeUberName  } from '../services/h5p-utils.js';
 import { getValidator } from '../services/schema-utils.js';
 import { compareLanguages, removeUntranslatables } from '../services/translation-utils.js';
-import { compareVersions } from '../services/utils.js';
+import { compareVersions, safeText } from '../services/utils.js';
+
+/** @constant {number} MESSAGE_MAX_LENGTH Maximum length of a check message; semantics messages can be long. */
+const MESSAGE_MAX_LENGTH = 2000;
 
 const getSegmentByPath = (jsonData, path) => {
   const segments = path.split('/').filter((segment) => segment !== '');
@@ -65,7 +68,9 @@ const displayMessages = (messages = [], options = {}) => {
   });
 
   messages.forEach((message) => {
-    const text = (message.uberName) ? `${message.uberName}: ${message.text ?? ''}` : message.text ?? '';
+    const fullText = (message.uberName) ? `${message.uberName}: ${message.text ?? ''}` : message.text ?? '';
+    // Messages contain data from library packages, so they are made safe for the terminal.
+    const text = safeText(fullText, MESSAGE_MAX_LENGTH);
 
     if (message.level === 'info') {
       console.log(chalk.cyan(`- ${text}`));

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -12,7 +12,7 @@ import cron from 'node-cron';
 import Manifest from '../models/manifest.js';
 import MirrorCmd from './mirror-cmd.js';
 import UpdateCmd, { updateServedData } from './update-cmd.js';
-import { assertPathInside, cleanUpTempFiles } from '../services/fs-utils.js';
+import { assertPathInside, cleanUpTempFiles, removePidFile } from '../services/fs-utils.js';
 import {
   acquireLock,
   ASSETS_LOCK,
@@ -31,8 +31,11 @@ import {
   HTTP_STATUS_FOUND,
   HTTP_STATUS_INTERNAL_SERVER_ERROR,
   HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_PAYLOAD_TOO_LARGE,
   HTTP_STATUS_TOO_MANY_REQUESTS,
   IMAGE_FILE_EXTENSIONS,
+  REQUEST_MAX_BYTES,
+  REQUEST_MAX_FIELDS,
 } from '../services/constants.js';
 import { isUrl } from '../services/schema-utils.js';
 import { getLocalIPAddress, isValidUUID, loadConfig, safeText } from '../services/utils.js';
@@ -57,6 +60,18 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
+/**
+ * Get the HTTP status for an error of the multipart parser. All of them are caused by the request.
+ * @param {Error} error Error from multer or its parser, which reports malformed bodies as plain errors.
+ * @returns {number} HTTP status.
+ */
+const getMultipartErrorStatus = (error) => {
+  const isLimitError = error instanceof multer.MulterError &&
+    error.code.startsWith('LIMIT_') && error.code !== 'LIMIT_UNEXPECTED_FILE';
+
+  return isLimitError ? HTTP_STATUS_PAYLOAD_TOO_LARGE : HTTP_STATUS_BAD_REQUEST;
+};
+
 class H5PServer {
 
   /**
@@ -68,7 +83,7 @@ class H5PServer {
     this.dirname = path.dirname(fileURLToPath(import.meta.url));
 
     this.app = express();
-    this.upload = multer();
+    this.multipartParser = multer({ limits: { fields: REQUEST_MAX_FIELDS, fieldSize: REQUEST_MAX_BYTES } }).none();
 
     this.cronJobs = [];
     this.mirrorQueue = Promise.resolve();
@@ -177,7 +192,7 @@ class H5PServer {
 
     this.setupStaticRoutes();
 
-    this.app.use(express.urlencoded({ extended: true }));
+    this.app.use(express.urlencoded({ extended: true, limit: REQUEST_MAX_BYTES }));
   }
 
   /**
@@ -225,14 +240,29 @@ class H5PServer {
   }
 
   /**
+   * Parse a multipart body, marking errors as client errors for the final error handler.
+   * @param {Request} req Request object.
+   * @param {Response} res Response object.
+   * @param {function(Error=): void} next Next handler.
+   */
+  parseMultipart(req, res, next) {
+    this.multipartParser(req, res, (error) => {
+      if (error) {
+        error.status = getMultipartErrorStatus(error);
+      }
+      next(error);
+    });
+  }
+
+  /**
    * Configure API routes
    */
   setupRoutes() {
     this.app.get('/sites', this.handleGetSites.bind(this));
     this.app.post('/sites', this.handlePostSites.bind(this));
 
-    this.app.get('/content-types', this.upload.none(), this.handleGetHubRegistry.bind(this));
-    this.app.post('/content-types', this.upload.none(), this.handleGetHubRegistry.bind(this));
+    this.app.get('/content-types', this.parseMultipart.bind(this), this.handleGetHubRegistry.bind(this));
+    this.app.post('/content-types', this.parseMultipart.bind(this), this.handleGetHubRegistry.bind(this));
 
     // Optional stricter rate limiter for package downloads.
     if (this.config.downloadRateLimitMaxRequests) {
@@ -262,14 +292,21 @@ class H5PServer {
     });
 
     this.app.use((err, req, res, next) => {
-      if (err instanceof multer.MulterError) {
-        return res.status(HTTP_STATUS_BAD_REQUEST).json({});
-      }
+      const status = err?.status ?? err?.statusCode;
+      const isClientError = status >= HTTP_STATUS_BAD_REQUEST && status < HTTP_STATUS_INTERNAL_SERVER_ERROR;
 
-      console.error(chalk.red('Unhandled error:'), err);
+      // Clients control how often these occur, so they are not logged.
+      if (!isClientError) {
+        console.error(chalk.red('Unhandled error:'), err);
+      }
 
       if (res.headersSent) {
         return next(err);
+      }
+
+      if (isClientError) {
+        const error = status === HTTP_STATUS_PAYLOAD_TOO_LARGE ? 'Request too large' : 'Invalid request';
+        return res.status(status).json({ error });
       }
 
       res.status(HTTP_STATUS_INTERNAL_SERVER_ERROR).json({ error: 'Internal server error' });
@@ -421,9 +458,7 @@ class H5PServer {
       cleanUpTempFiles();
     }
 
-    if (existsSync(this.config.pidFile)) {
-      unlinkSync(this.config.pidFile);
-    }
+    removePidFile(this.config.pidFile, process.pid);
 
     // Only releases locks held by this process, never a lock of a separate CLI run.
     releaseAllLocks();
@@ -445,20 +480,31 @@ class H5PServer {
    */
   start() {
     this.setupProcessHandlers();
-    this.startCronJobs();
 
     this.setupMiddleware();
     this.setupRoutes();
     this.setupErrorHandlers();
     this.setupSignalHandlers();
 
-    this.server = this.app.listen(
-      this.config.port,
-      this.config.listen ?? this.config.hostname ?? getLocalIPAddress(),
-      () => {
+    const { port } = this.config;
+    const host = this.config.listen ?? this.config.hostname ?? getLocalIPAddress();
+
+    this.server = this.app.listen(port, host, (error) => {
+      if (error) {
+        console.error(chalk.red(`Error: Unable to listen on ${host}, port ${port}: ${error.message}`));
+        process.exit(1);
+      }
+
+      // Only a listening server owns the PID file; "server start" waits for it as the sign of a successful start.
+      try {
         writeFileSync(this.config.pidFile, process.pid.toString());
-      },
-    );
+      }
+      catch (error) {
+        console.error(chalk.red(`Error: Unable to write the PID file: ${error.message}`));
+      }
+
+      this.startCronJobs();
+    });
   }
 }
 

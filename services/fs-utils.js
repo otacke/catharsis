@@ -8,6 +8,7 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -81,6 +82,36 @@ export const assertPathInside = (basePath, targetPath, { allowBase = false } = {
   }
 
   return resolvedTarget;
+};
+
+/**
+ * Read the process id from a PID file.
+ * @param {string} filePath Path of the PID file.
+ * @returns {number|null} Process id, or null if the file is missing or does not hold a process id.
+ */
+export const readPidFile = (filePath) => {
+  try {
+    const content = readFileSync(filePath, 'utf8').trim();
+    return /^[1-9][0-9]*$/.test(content) ? Number(content) : null;
+  }
+  catch {
+    return null;
+  }
+};
+
+/**
+ * Remove a PID file, but only if it holds the given process id, so the file of another server is kept.
+ * @param {string} filePath Path of the PID file.
+ * @param {number} pid Process id that the file must hold.
+ * @returns {boolean} True if the file was removed.
+ */
+export const removePidFile = (filePath, pid) => {
+  if (readPidFile(filePath) !== pid) {
+    return false;
+  }
+
+  rmSync(filePath, { force: true });
+  return true;
 };
 
 /**

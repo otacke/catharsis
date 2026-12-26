@@ -37,6 +37,17 @@ const formPost = (uuid) => {
 };
 
 /**
+ * Build a multipart request body.
+ * @param {object} fields Field values keyed by name.
+ * @returns {object} Fetch options for a multipart POST.
+ */
+const multipartPost = (fields) => {
+  const body = new FormData();
+  Object.entries(fields).forEach(([name, value]) => body.append(name, value));
+  return { method: 'POST', body };
+};
+
+/**
  * Create a sandbox with the standard fixture installed, the manifest updated, and a screenshot file present.
  * @param {object} [config] Extra configuration values.
  * @returns {object} Sandbox handle.
@@ -461,7 +472,50 @@ describe('server routes', () => {
       assert.deepEqual(await response.json(), { error: 'Not found' });
     });
 
-    it('answers a forced error with a 500 JSON body and no stack trace', async () => {
+    it('accepts multipart requests up to the limits', async () => {
+      const fields = Object.fromEntries(Array.from({ length: 49 }, (_, index) => [`field${index}`, 'x']));
+      const manyFields = await fetch(`${server.origin}/content-types`, multipartPost({ uuid: UUID_V4, ...fields }));
+      assert.equal(manyFields.status, 200);
+      assert.ok(Array.isArray((await manyFields.json()).contentTypes));
+
+      const largeField = multipartPost({ uuid: UUID_V4, libraries: 'x'.repeat(102400) });
+      assert.equal((await fetch(`${server.origin}/content-types`, largeField)).status, 200);
+    });
+
+    it('answers malformed and oversized requests with a 4xx JSON body and does not log them', async () => {
+      const fields = Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`field${index}`, 'x']));
+      const file = new FormData();
+      file.append('file', new Blob(['x']), 'file.txt');
+      const rawPost = (contentType, body) => ({ method: 'POST', headers: { 'Content-Type': contentType }, body });
+      const urlEncoded = 'application/x-www-form-urlencoded';
+
+      const cases = [
+        ['invalid percent-encoding', '/content-types/%E0%A4%A', {}, 400],
+        ['too many fields', '/content-types', multipartPost({ uuid: UUID_V4, ...fields }), 413],
+        ['too large field', '/content-types', multipartPost({ uuid: UUID_V4, libraries: 'x'.repeat(102401) }), 413],
+        ['too large URL-encoded body', '/content-types', rawPost(urlEncoded, `uuid=${'x'.repeat(204800)}`), 413],
+        ['unsupported charset', '/content-types', rawPost(`${urlEncoded}; charset=foo`, 'uuid=x'), 415],
+        ['missing boundary', '/content-types', rawPost('multipart/form-data', 'x'), 400],
+        ['truncated body', '/content-types', rawPost('multipart/form-data; boundary=x', '--x\r\nfoo'), 400],
+        ['file upload', '/content-types', { method: 'POST', body: file }, 400],
+      ];
+
+      const outputBefore = server.output();
+      for (const [name, route, options, status] of cases) {
+        // eslint-disable-next-line no-await-in-loop
+        const response = await fetch(`${server.origin}${route}`, options);
+        assert.equal(response.status, status, name);
+        const error = status === 413 ? 'Request too large' : 'Invalid request';
+        // eslint-disable-next-line no-await-in-loop
+        assert.deepEqual(await response.json(), { error }, name);
+      }
+
+      // Give output that is still in the pipe time to arrive.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(server.output(), outputBefore, 'client errors must not be logged');
+    });
+
+    it('answers a forced error with a 500 JSON body, no stack trace, and logs it', async () => {
       const registryPath = path.join(sandbox.root, 'assets/hub-registry.json');
       const original = readFileSync(registryPath, 'utf8');
       try {
@@ -476,6 +530,13 @@ describe('server routes', () => {
         const body = await response.text();
         assert.deepEqual(JSON.parse(body), { error: 'Internal server error' });
         assert.doesNotMatch(body, /at\s+\w+.*\(.+:\d+:\d+\)/, 'the error body must not contain a stack trace');
+
+        const deadline = Date.now() + 5000;
+        while (!server.output().includes('Unhandled error:') && Date.now() < deadline) {
+          // eslint-disable-next-line no-await-in-loop
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        assert.match(server.output(), /Unhandled error: SyntaxError/, 'the failure must be logged');
       }
       finally {
         writeFileSync(registryPath, original);

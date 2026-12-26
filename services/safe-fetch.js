@@ -49,13 +49,25 @@ const BLOCKED_SUBNETS = [
   ['192.168.0.0', 16, 'ipv4'],
   ['224.0.0.0', 4, 'ipv4'],
   ['240.0.0.0', 4, 'ipv4'],
-  // IPv6: unspecified, loopback, unique local, link-local, NAT64 well-known and local-use prefixes.
-  ['::', 128, 'ipv6'],
-  ['::1', 128, 'ipv6'],
+  // IPv4: protocol assignments, benchmarking, documentation (three ranges).
+  ['192.0.0.0', 24, 'ipv4'],
+  ['198.18.0.0', 15, 'ipv4'],
+  ['192.0.2.0', 24, 'ipv4'],
+  ['198.51.100.0', 24, 'ipv4'],
+  ['203.0.113.0', 24, 'ipv4'],
+  // IPv6: IPv4-compatible (incl. unspecified and loopback), unique local, link-local, NAT64 well-known and local-use.
+  ['::', 96, 'ipv6'],
   ['fc00::', 7, 'ipv6'],
   ['fe80::', 10, 'ipv6'],
   ['64:ff9b::', 96, 'ipv6'],
   ['64:ff9b:1::', 48, 'ipv6'],
+  // IPv6: 6to4, Teredo, site-local, multicast, discard, documentation.
+  ['2002::', 16, 'ipv6'],
+  ['2001::', 32, 'ipv6'],
+  ['fec0::', 10, 'ipv6'],
+  ['ff00::', 8, 'ipv6'],
+  ['100::', 64, 'ipv6'],
+  ['2001:db8::', 32, 'ipv6'],
 ];
 /* eslint-enable no-magic-numbers */
 

@@ -5,11 +5,17 @@ import { fileURLToPath } from 'url';
 
 import chalk from 'chalk';
 
-import { cleanUpTempFiles } from '../services/fs-utils.js';
+import { cleanUpTempFiles, readPidFile, removePidFile } from '../services/fs-utils.js';
 import { loadConfig } from '../services/utils.js';
 
 /** @constant {number} KILL_TIMEOUT_MS Timeout for killing the process in ms. */
 const KILL_TIMEOUT_MS = 2000;
+
+/** @constant {number} START_TIMEOUT_MS Maximum time to wait for the server to listen in ms. */
+const START_TIMEOUT_MS = 10000;
+
+/** @constant {number} START_POLL_INTERVAL_MS Interval for checking whether the server listens in ms. */
+const START_POLL_INTERVAL_MS = 50;
 
 /** @constant {string} SERVER_PROCESS_SCRIPT Name of the server process script, used to verify a PID belongs to it. */
 const SERVER_PROCESS_SCRIPT = 'server-process.js';
@@ -52,10 +58,44 @@ export default class ServerCmd {
   }
 
   /**
-   * Start the server.
-   * @param {boolean} [detached] If true, start the server in detached mode.
+   * Wait until the server process listens (it then writes its PID file), ends, or the timeout expires.
+   * @param {object} child Server child process.
+   * @returns {Promise<{ state: 'ready'|'ended'|'timeout', reason?: string }>} Outcome, with the reason if it ended.
    */
-  start(detached = true) {
+  waitForStart(child) {
+    return new Promise((resolve) => {
+      const startedAt = Date.now();
+      let timer;
+
+      const settle = (outcome) => {
+        clearInterval(timer);
+        child.off('exit', onExit);
+        resolve(outcome);
+      };
+      const onExit = (code, signal) => {
+        settle({ state: 'ended', reason: signal ? `signal ${signal}` : `exit code ${code}` });
+      };
+
+      child.once('exit', onExit);
+      child.once('error', (error) => settle({ state: 'ended', reason: error.message }));
+
+      timer = setInterval(() => {
+        if (readPidFile(this.config.pidFile) === child.pid) {
+          settle({ state: 'ready' });
+        }
+        else if (Date.now() - startedAt >= START_TIMEOUT_MS) {
+          settle({ state: 'timeout' });
+        }
+      }, START_POLL_INTERVAL_MS);
+    });
+  }
+
+  /**
+   * Start the server and report whether it is listening.
+   * @param {boolean} [detached] If true, start the server in detached mode.
+   * @returns {Promise<void>} Resolves when the outcome of the start has been reported.
+   */
+  async start(detached = true) {
     if (existsSync(this.config.pidFile)) {
       const pid = parseInt(readFileSync(this.config.pidFile, 'utf8'), 10);
       if (this.isServerProcess(pid)) {
@@ -80,24 +120,41 @@ export default class ServerCmd {
 
     const runDetached = detached ?? this.config.detached;
 
+    const { state, reason } = await this.waitForStart(child);
+
+    if (state === 'ended') {
+      console.error(chalk.red(`Error: H5P Content Type Hub Server failed to start (${reason}).`));
+      if (this.config.detached) {
+        // The output of the server process was discarded, see stdio above.
+        console.error(chalk.red('Set "detached" to false and use \'server start attached\' to see the reason.'));
+      }
+      process.exitCode = 1;
+      return;
+    }
+
     // If in detached mode, unref the child process to allow parent to exit
     if (runDetached) {
       child.unref();
     }
     else {
-      // For non-detached mode, handle process events
-      child.on('error', (err) => {
-        console.error(chalk.red(`Failed to start H5P Content Type Hub Server: ${err.message}`));
-      });
-
       child.on('exit', (code, signal) => {
         console.log(chalk.yellow(`H5P Content Type Hub Server process exited with code ${code} and signal ${signal}`));
 
-        // Clean up PID file when the server exits
-        if (existsSync(this.config.pidFile)) {
-          unlinkSync(this.config.pidFile);
+        // The server may still have failed to listen after the timeout.
+        if (state === 'timeout' && code !== 0) {
+          process.exitCode = 1;
         }
+
+        // Clean up PID file when the server exits
+        removePidFile(this.config.pidFile, child.pid);
       });
+    }
+
+    if (state === 'timeout') {
+      console.warn(chalk.yellow(
+        `Warning: Could not confirm that the H5P Content Type Hub Server started. Please check PID ${child.pid}.`,
+      ));
+      return;
     }
 
     console.log(chalk.blue(
