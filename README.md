@@ -594,6 +594,8 @@ The test suite uses the Node.js built-in test runner (`node:test`), so there are
 - `npm run test:remote` runs the tests in `test/remote/` that talk to the real hub at hub-api.h5p.org. They are kept separate because they depend on an external service that may change or be unreachable.
 - `npm run test:coverage` runs the same tests as `npm test` with Node's built-in coverage reporting (`--experimental-test-coverage`).
 
+GitHub Actions runs `npm run test` on Node.js 24 and 26 for every push to any branch, see `.github/workflows/test.yml`.
+
 The helpers in `test/helpers/` support the tests: `sandbox.js` creates isolated temporary project copies and runs the CLI in them, `package-builder.js` builds `.h5p` test packages in memory, `fake-mirror.js` provides a local fake hub server for mirror tests, and `server.js` starts the server process on a free port. When adding tests, reuse these helpers instead of touching the real project files.
 
 ## License
