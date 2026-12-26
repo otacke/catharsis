@@ -35,7 +35,7 @@ const REGEXP_ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
  * @param {string} text Text to clean.
  * @returns {string} Text without ANSI escape sequences.
  */
-const stripAnsi = (text) => {
+export const stripAnsi = (text) => {
   return text.replace(REGEXP_ANSI, '');
 };
 

@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 import net from 'net';
 import path from 'path';
 
+import { stripAnsi } from './sandbox.js';
+
 /**
  * Get a free TCP port on 127.0.0.1 by briefly binding to port 0.
  * @returns {Promise<number>} The port number.
@@ -93,7 +95,7 @@ export const startServer = async ({ sandbox, config = {}, timeoutMS = 15000 }) =
     port,
     pid: child.pid,
     origin: `http://127.0.0.1:${port}`,
-    output: () => output.join(''),
+    output: () => stripAnsi(output.join('')),
 
     /**
      * Stop the server with SIGTERM and wait for it to exit.
